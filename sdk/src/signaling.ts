@@ -1,4 +1,4 @@
-import { PublicKey } from "@solana/web3.js";
+import { PublicKey, SystemProgram } from "@solana/web3.js";
 import { Program, Idl, BN } from "@coral-xyz/anchor";
 import idl from "./idl.json";
 import { ConnectionTimeoutError } from "./errors";
@@ -102,9 +102,13 @@ export class InMemorySignalingAdapter implements SignalingAdapter {
   }
 }
 
+/** On-chain sessions expire at most five minutes after the cluster clock. */
+export const DEFAULT_SESSION_TTL_SECONDS = 300;
+
 /**
  * On-chain signaling adapter using Solana Session PDAs.
  */
+
 export class SolanaSignalingAdapter implements SignalingAdapter {
   constructor(private program: Program<any>) {}
 
@@ -114,17 +118,18 @@ export class SolanaSignalingAdapter implements SignalingAdapter {
     encryptedOffer: Uint8Array,
     responderAlias: string
   ): Promise<{ record: SessionRecord; signature: string }> {
-    const timestampSeconds = Math.floor(Date.now() / 1000);
-    const tsBN = new BN(timestampSeconds);
-    const timestampBuffer = Buffer.alloc(8);
-    timestampBuffer.writeBigUint64LE(BigInt(timestampSeconds));
+    // Nonce only makes the session PDA unique. The program stamps time from Clock.
+    const nonce = BigInt(Date.now());
+    const nonceBn = new BN(nonce.toString());
+    const nonceBuffer = Buffer.alloc(8);
+    nonceBuffer.writeBigUint64LE(nonce);
 
     const [sessionPDA] = PublicKey.findProgramAddressSync(
       [
         Buffer.from("session"),
         initiator.toBuffer(),
         responder.toBuffer(),
-        timestampBuffer,
+        nonceBuffer,
       ],
       this.program.programId
     );
@@ -138,12 +143,13 @@ export class SolanaSignalingAdapter implements SignalingAdapter {
     let signature = "";
     try {
       signature = await (this.program.methods as any)
-        .createSession(tsBN, Buffer.from(encryptedOffer), responderAlias)
+        .createSession(nonceBn, DEFAULT_SESSION_TTL_SECONDS, Buffer.from(encryptedOffer), responderAlias)
         .accounts({
           session: sessionPDA,
           initiator: initiator,
           responder: responder,
-          responder_registry: responderRegistryPDA,
+          responderRegistry: responderRegistryPDA,
+          systemProgram: SystemProgram.programId,
         })
         .rpc();
     } catch (err: any) {
@@ -162,6 +168,7 @@ export class SolanaSignalingAdapter implements SignalingAdapter {
       .accounts({
         session: sessionPDA,
         responder: this.program.provider.publicKey,
+        systemProgram: SystemProgram.programId,
       })
       .rpc();
     return signature;
@@ -267,8 +274,9 @@ export class SolanaSignalingAdapter implements SignalingAdapter {
         ? Uint8Array.from(account.encryptedAnswer) 
         : undefined,
       status: account.status.pending ? "pending" : account.status.active ? "active" : "closed",
-      createdAt: account.createdAt.toNumber(),
-      expiresAt: account.expiresAt.toNumber(),
+      // Chain timestamps are unix seconds. SessionRecord uses milliseconds.
+      createdAt: account.createdAt.toNumber() * 1000,
+      expiresAt: account.expiresAt.toNumber() * 1000,
     };
   }
 }

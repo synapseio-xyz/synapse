@@ -1,4 +1,4 @@
-import { PublicKey } from "@solana/web3.js";
+import { PublicKey, SystemProgram } from "@solana/web3.js";
 import { Program, Idl } from "@coral-xyz/anchor";
 import idl from "./idl.json";
 
@@ -36,8 +36,9 @@ export class SolanaRegistryAdapter implements RegistryAdapter {
       const signature = await (this.program.methods as any)
         .registerAgent(alias, category, capabilities)
         .accounts({
-          agent_registry: pda,
+          agentRegistry: pda,
           owner: this.program.provider.publicKey,
+          systemProgram: SystemProgram.programId,
         })
         .rpc();
       return signature;
@@ -69,8 +70,9 @@ export class SolanaRegistryAdapter implements RegistryAdapter {
         options.capabilities || null
       )
       .accounts({
-        agent_registry: pda,
+        agentRegistry: pda,
         owner: this.program.provider.publicKey,
+        systemProgram: SystemProgram.programId,
       })
       .rpc();
   }

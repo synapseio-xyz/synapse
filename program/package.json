@@ -4,7 +4,8 @@
   "description": "Tests for Synapse smart contract",
   "main": "index.js",
   "scripts": {
-    "test": "ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"
+    "test": "ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts",
+    "sync-idl": "cp target/idl/synapse.json ../sdk/src/idl.json && cp target/types/synapse.ts ../sdk/src/synapse.ts"
   },
   "dependencies": {
     "@coral-xyz/anchor": "0.32.1",

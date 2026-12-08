@@ -1,0 +1,55 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  packages:
+    name: Build SDK, CLI, demo, and web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install without legacy peer dependency overrides
+        run: npm install
+      - name: Build
+        run: npm run build
+
+  program:
+    name: Anchor build and localnet tests
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Solana
+        run: |
+          sh -c "$(curl -sSfL https://release.anza.xyz/stable/install)"
+          echo "$HOME/.local/share/solana/install/active_release/bin" >> "$GITHUB_PATH"
+      - name: Install Anchor 0.32.1
+        run: |
+          mkdir -p "$HOME/.cargo/bin"
+          target="$(rustc -vV | awk '/^host:/{print $2}')"
+          curl -fsSL -o "$HOME/.cargo/bin/anchor" \
+            "https://github.com/coral-xyz/anchor/releases/download/v0.32.1/anchor-0.32.1-${target}"
+          chmod +x "$HOME/.cargo/bin/anchor"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+          anchor --version
+      - name: Install program tests
+        run: npm install --prefix program
+      - name: Localnet provider wallet
+        run: solana-keygen new --no-bip39-passphrase --force -o dev-wallet.json
+      - name: Build, confirm IDL sync, test on localnet
+        working-directory: program
+        run: |
+          anchor build
+          grep -q 'declare_id!("eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG")' programs/synapse/src/lib.rs
+          cmp target/idl/synapse.json ../sdk/src/idl.json
+          cmp target/types/synapse.ts ../sdk/src/synapse.ts
+          anchor test --skip-build

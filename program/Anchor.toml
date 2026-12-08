@@ -1,12 +1,20 @@
 [programs.localnet]
 synapse = "eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG"
 
+[programs.devnet]
+synapse = "eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG"
+
+[toolchain]
+anchor_version = "0.32.1"
+
 [registry]
 url = "https://api.apr.dev"
 
+# `anchor test` boots a local validator and loads the program at the id above.
+# It does not deploy. Devnet upgrades are explicit; see DEPLOYMENT.md.
 [provider]
-cluster = "Devnet"
+cluster = "Localnet"
 wallet = "../dev-wallet.json"
 
 [scripts]
-test = "yarn run ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"
+test = "npx ts-mocha -p ./tsconfig.json -t 1000000 tests/**/*.ts"

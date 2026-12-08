@@ -26,6 +26,7 @@
         },
         {
           "name": "initiator",
+          "writable": true,
           "signer": true,
           "relations": [
             "session"
@@ -53,10 +54,15 @@
         },
         {
           "name": "owner",
+          "writable": true,
           "signer": true,
           "relations": [
             "agent_registry"
           ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": [
@@ -126,7 +132,7 @@
               },
               {
                 "kind": "arg",
-                "path": "timestamp"
+                "path": "nonce"
               }
             ]
           }
@@ -137,7 +143,10 @@
           "signer": true
         },
         {
-          "name": "responder"
+          "name": "responder",
+          "docs": [
+            "that wallet signs `respond_session`."
+          ]
         },
         {
           "name": "responder_registry",
@@ -167,15 +176,19 @@
       ],
       "args": [
         {
-          "name": "timestamp",
+          "name": "nonce",
           "type": "u64"
+        },
+        {
+          "name": "ttl_seconds",
+          "type": "u32"
         },
         {
           "name": "encrypted_offer",
           "type": "bytes"
         },
         {
-          "name": "_responder_alias",
+          "name": "responder_alias",
           "type": "string"
         }
       ]
@@ -285,10 +298,15 @@
         },
         {
           "name": "responder",
+          "writable": true,
           "signer": true,
           "relations": [
             "session"
           ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": [
@@ -331,12 +349,12 @@
     {
       "code": 6000,
       "name": "AliasTooLong",
-      "msg": "Alias is too long. Maximum 32 characters."
+      "msg": "Alias is too long. Maximum 32 bytes."
     },
     {
       "code": 6001,
       "name": "CategoryTooLong",
-      "msg": "Category is too long. Maximum 32 characters."
+      "msg": "Category is too long. Maximum 32 bytes."
     },
     {
       "code": 6002,
@@ -357,6 +375,36 @@
       "code": 6005,
       "name": "UnauthorizedInitiator",
       "msg": "Initiator is not authorized to connect to this agent."
+    },
+    {
+      "code": 6006,
+      "name": "ResponderMismatch",
+      "msg": "Responder account does not own the responder agent registry."
+    },
+    {
+      "code": 6007,
+      "name": "InvalidSessionTtl",
+      "msg": "Session TTL must be between 1 and 300 seconds."
+    },
+    {
+      "code": 6008,
+      "name": "PayloadTooLarge",
+      "msg": "Encrypted payload is too large to store in one session account."
+    },
+    {
+      "code": 6009,
+      "name": "TooManyCapabilities",
+      "msg": "Too many capabilities."
+    },
+    {
+      "code": 6010,
+      "name": "CapabilityTooLong",
+      "msg": "A capability string is too long. Maximum 32 bytes."
+    },
+    {
+      "code": 6011,
+      "name": "AcceptListTooLong",
+      "msg": "Accept list is too long to fit in one transaction."
     }
   ],
   "types": [
