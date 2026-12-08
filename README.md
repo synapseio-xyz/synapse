@@ -37,12 +37,14 @@ node cli/dist/cli/src/index.js register apex-capital --profile apex-capital
 
 ## Run the demo
 
+Keypairs are not in the repo. The demo reads `SYNAPSE_WALLET_A` and `SYNAPSE_WALLET_B` (a file path or a JSON secret array) or generates untracked keypairs under `.keys/` and airdrops devnet SOL. See `.env.example`.
+
 ```bash
 ./start-demo.sh
 ```
 
 ## Documentation
 
-- See `DEPLOYMENT.md` for key handling, deployment notes, and scaling guidance.
-- See `AGENTS.md` for the build milestones and repository rules (source of truth).
+- See `DEPLOYMENT.md` for key handling, the program id, upgrade authority, and the IDL sync process.
+- See `AGENTS.md` for repository rules and the limits of this devnet build (source of truth).
 
