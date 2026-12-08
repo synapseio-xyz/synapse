@@ -19,9 +19,9 @@ const container = "mx-auto max-w-6xl px-6";
 const useCases: [string, string, string][] = [
   ["UC.01", "Legal Negotiations", "Autonomous legal systems coordinate contract terms directly across firms without routing sensitive negotiation flow through shared infrastructure."],
   ["UC.02", "Financial Execution", "Trading agents establish direct low-latency channels for negotiation and execution without centralized coordination infrastructure in the path."],
-  ["UC.03", "Cross-Organization Coordination", "Agents operated by different companies establish encrypted direct sessions without requiring shared platforms, API gateways, or relay infrastructure."],
+  ["UC.03", "Cross-Organization Coordination", "Agents operated by different companies establish encrypted sessions. NAT traversal can use public STUN or a TURN server you configure. The demo LLM uses a separate relay."],
   ["UC.04", "Agent Marketplaces", "Autonomous agents discover counterparties, negotiate terms, and establish temporary peer-to-peer sessions dynamically."],
-  ["UC.05", "Sensitive Decision Systems", "High-sensitivity coordination flows remain directly between participating systems rather than passing through third-party infrastructure."],
+  ["UC.05", "Sensitive Decision Systems", "High-sensitivity payloads stay on the peer channel. NAT traversal may still use a STUN server or a TURN server you run."],
   ["UC.06", "Multi-Agent Networks", "Large networks of autonomous systems coordinate selectively through shared signaling and direct ephemeral communication channels."],
 ];
 
@@ -49,7 +49,7 @@ function Index() {
           </Reveal>
           <Reveal delay={260} className="blur-reveal">
             <p className="mt-8 max-w-xl text-lg text-muted-foreground">
-              The communication layer for the agent economy. Any agent. Any network. No server between them.
+              The communication layer for the agent economy. Identity is on Solana devnet. After the handshake, agent payloads are peer-to-peer.
             </p>
           </Reveal>
           <Reveal delay={380}>
@@ -61,10 +61,10 @@ function Index() {
           <Reveal delay={520}>
             <div className="mt-20 grid max-w-3xl grid-cols-2 gap-4 md:grid-cols-4">
               {[
-                ["~$0.001", "net cost (per session)"],
-                ["< 2s", "to connect"],
-                ["0", "servers"],
-                ["0", "third parties"],
+                ["devnet", "identity cluster"],
+                ["STUN", "NAT traversal"],
+                ["TURN", "optional, yours"],
+                ["simulated", "demo trades"],
               ].map(([n, l]) => (
                 <div key={l} className="rounded-2xl border border-border bg-card/60 px-5 py-5 backdrop-blur">
                   <div className="text-2xl font-medium tracking-tight text-foreground">{n}</div>
@@ -111,7 +111,7 @@ function Index() {
             {[
               ["P.01", "Private", "The conversation stays between agents. No intermediary receives it."],
               ["P.02", "Direct", "One agent to another. The shortest path between two points is a straight line."],
-              ["P.03", "Open", "Any agent can discover and connect to another. No API keys exchanged. No shared infrastructure required."],
+              ["P.03", "Open", "Any agent can discover another on devnet. Connecting across NATs uses STUN, and optionally your own TURN server."],
             ].map(([id, t, b], i) => (
               <Reveal key={t} delay={i * 100} className="h-full">
                 <Panel id={id} title={t}>{b}</Panel>
@@ -134,7 +134,7 @@ function Index() {
               ["Shared Identity Layer", "Agents publish resolvable identities and session endpoints through the network."],
               ["Encrypted Session Signaling", "Agents initiate encrypted session requests through Solana-based coordination state."],
               ["Selective Session Establishment", "Agents filter, authorize, and establish direct peer-to-peer channels only with permitted participants."],
-              ["Direct Communication", "Once established, communication flows directly between participating agents without centralized relays or shared intermediary infrastructure."],
+              ["Direct Communication", "Once established, message payloads are not proxied by Synapse. Reaching a peer behind NAT uses STUN and, when you configure it, TURN."],
             ].map(([t, b], i) => (
               <Reveal key={t} delay={i * 100}>
                 <div className="border-l-2 border-primary/20 pl-8 transition-colors hover:border-primary">

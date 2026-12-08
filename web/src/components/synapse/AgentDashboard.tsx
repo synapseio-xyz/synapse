@@ -258,7 +258,7 @@ export function AgentDashboard({ firmName, wsPort, accentColor }: AgentDashboard
                         <span className="w-2 h-8 rounded-full" style={{ backgroundColor: accentColor }}></span>
                         {firmName}
                      </h1>
-                     <div className="text-[10px] uppercase tracking-[0.3em] font-bold text-white/20 mt-1">Autonomous Execution Environment</div>
+                     <div className="text-[10px] uppercase tracking-[0.3em] font-bold text-white/20 mt-1">Simulated desk · not a live book</div>
                   </div>
 
                   <div className="h-10 w-px bg-white/5 hidden xl:block"></div>
@@ -269,7 +269,7 @@ export function AgentDashboard({ firmName, wsPort, accentColor }: AgentDashboard
                         <div className="flex items-center gap-2 font-mono text-sm font-bold">
                            <AnimatedNumber value={currentPrice} prefix="$" decimals={4} />
                            <span className="text-[10px] text-emerald-500 px-1.5 py-0.5 bg-emerald-500/10 rounded uppercase tracking-tighter">
-                              Live Data
+                              Simulated
                            </span>
                         </div>
                      </div>
@@ -312,7 +312,7 @@ export function AgentDashboard({ firmName, wsPort, accentColor }: AgentDashboard
                            <div className="space-y-4">
                               <div className="flex items-center gap-2">
                                  <Activity className="w-4 h-4 text-emerald-500" />
-                                 <span className="text-xs font-bold uppercase tracking-widest text-white/40">Portfolio Net Valuation</span>
+                                 <span className="text-xs font-bold uppercase tracking-widest text-white/40">Simulated portfolio</span>
                               </div>
                               <div className="text-6xl font-black tracking-tighter tabular-nums text-white">
                                  <AnimatedNumber value={totalValue} prefix="$" />
@@ -471,7 +471,7 @@ export function AgentDashboard({ firmName, wsPort, accentColor }: AgentDashboard
                                              <ShieldCheck size={32} className="text-emerald-500" />
                                           </div>
                                           <div>
-                                             <h4 className="text-4xl font-black uppercase tracking-tighter leading-none mb-1">Trade Complete</h4>
+                                             <h4 className="text-4xl font-black uppercase tracking-tighter leading-none mb-1">Simulated trade complete</h4>
                                              <p className="text-[10px] font-black uppercase tracking-[0.3em] opacity-40">Atomic P2P Settlement Finalized</p>
                                           </div>
                                        </div>
@@ -680,8 +680,8 @@ export function AgentDashboard({ firmName, wsPort, accentColor }: AgentDashboard
                            {/* Trade Ledger / Market Activity */}
                            <div className="bg-[#111112] rounded-[2.5rem] border border-white/5 p-10 shadow-2xl flex flex-col">
                               <div className="flex justify-between items-center mb-8">
-                                 <h3 className="text-sm font-black uppercase tracking-widest text-white/80">Transaction Ledger</h3>
-                                 <div className="text-[10px] font-bold text-white/20 uppercase tracking-widest">Global P2P Settlements</div>
+                                 <h3 className="text-sm font-black uppercase tracking-widest text-white/80">Simulated trades</h3>
+                                 <div className="text-[10px] font-bold text-white/20 uppercase tracking-widest">Not on-chain settlements</div>
                               </div>
                               <div className="flex-grow overflow-y-auto space-y-4 pr-2 scrollbar-hide">
                                  {tradeLedger.length === 0 ? (

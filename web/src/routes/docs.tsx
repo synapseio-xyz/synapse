@@ -102,7 +102,7 @@ function DocsPage() {
                   <CodeBlock
                     title="agent.ts"
                     language="typescript"
-                    code={`import { Synapse, ConnectionTimeoutError } from "@synapse-io/sdk";\n\nconst synapse = new Synapse({\n  profile: "demosynapse-initiator",\n  network: "devnet",\n});\n\n// Handle timeouts gracefully (typical on devnet)\nlet channel;\nwhile (true) {\n  try {\n    channel = await synapse.connect("demosynapse-responder");\n    break;\n  } catch (err) {\n    if (err instanceof ConnectionTimeoutError) {\n      console.log("Handshake timed out. Retrying...");\n      continue;\n    }\n    throw err;\n  }\n}\n\nchannel.send({ type: "rfq", asset: "SYN", quantity: 500000, side: "buy" });`}
+                    code={`import { Synapse, ConnectionTimeoutError } from "@synapse-io/sdk";\n\nconst synapse = new Synapse({\n  profile: "demosynapse-initiator",\n  secretKey: process.env.SYNAPSE_SECRET_KEY,\n  network: "devnet",\n});\n\n// Handle timeouts gracefully (typical on devnet)\nlet channel;\nwhile (true) {\n  try {\n    channel = await synapse.connect("demosynapse-responder");\n    break;\n  } catch (err) {\n    if (err instanceof ConnectionTimeoutError) {\n      console.log("Handshake timed out. Retrying...");\n      continue;\n    }\n    throw err;\n  }\n}\n\nchannel.send({ type: "rfq", asset: "SYN", quantity: 500000, side: "buy" });`}
                   />
                 </div>
               </div>
@@ -162,7 +162,7 @@ function DocsPage() {
                       <CodeBlock
                         title="initiator.ts"
                         language="typescript"
-                        code={`const synapse = new Synapse({ profile: "apex-capital" });\n\n// connect() resolves alias, writes offer, and waits for answer\nconst channel = await synapse.connect("meridian-trading");`}
+                        code={`const synapse = new Synapse({\n  profile: "apex-capital",\n  secretKey: process.env.SYNAPSE_SECRET_KEY,\n});\n\n// connect() resolves alias, writes offer, and waits for answer\nconst channel = await synapse.connect("meridian-trading");`}
                       />
                     </div>
                     <div>
@@ -171,7 +171,7 @@ function DocsPage() {
                       <CodeBlock
                         title="responder.ts"
                         language="typescript"
-                        code={`const synapse = new Synapse({ profile: "meridian-trading" });\n\nsynapse.onConnection(async (channel, from) => {\n  console.log("Accepted connection from:", from);\n  channel.onMessage(m => console.log("Incoming:", m));\n});`}
+                        code={`const synapse = new Synapse({\n  profile: "meridian-trading",\n  secretKey: process.env.SYNAPSE_SECRET_KEY,\n});\n\nsynapse.onConnection(async (channel, from) => {\n  console.log("Accepted connection from:", from);\n  channel.onMessage(m => console.log("Incoming:", m));\n});`}
                       />
                     </div>
                   </div>
