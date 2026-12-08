@@ -2,6 +2,7 @@ import { PublicKey, SystemProgram } from "@solana/web3.js";
 import { Program, Idl, BN } from "@coral-xyz/anchor";
 import idl from "./idl.json";
 import { ConnectionTimeoutError } from "./errors";
+import { chainUnixSecondsToMs } from "./time";
 
 export interface SessionRecord {
   sessionPDA: PublicKey;
@@ -35,6 +36,7 @@ export class InMemorySignalingAdapter implements SignalingAdapter {
     initiator: PublicKey,
     responder: PublicKey,
     encryptedOffer: Uint8Array,
+    _responderAlias?: string,
   ): Promise<{ record: SessionRecord; signature: string }> {
     const createdAt = Date.now();
     const [sessionPDA] = PublicKey.findProgramAddressSync(
@@ -275,8 +277,8 @@ export class SolanaSignalingAdapter implements SignalingAdapter {
         : undefined,
       status: account.status.pending ? "pending" : account.status.active ? "active" : "closed",
       // Chain timestamps are unix seconds. SessionRecord uses milliseconds.
-      createdAt: account.createdAt.toNumber() * 1000,
-      expiresAt: account.expiresAt.toNumber() * 1000,
+      createdAt: chainUnixSecondsToMs(account.createdAt.toNumber()),
+      expiresAt: chainUnixSecondsToMs(account.expiresAt.toNumber()),
     };
   }
 }

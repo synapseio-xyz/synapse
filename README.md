@@ -43,6 +43,8 @@ Keypairs are not in the repo. The demo reads `SYNAPSE_WALLET_A` and `SYNAPSE_WAL
 ./start-demo.sh
 ```
 
+SDK identities need `keypair` or `secretKey`. `ephemeral: true` is the only way to get a generated key, and it is not saved. Devnet is the default cluster; pass `network: "localnet"` or `rpc` for a local validator. Mainnet is not supported. See `sdk/README.md`.
+
 ## Documentation
 
 - See `DEPLOYMENT.md` for key handling, the program id, upgrade authority, and the IDL sync process.

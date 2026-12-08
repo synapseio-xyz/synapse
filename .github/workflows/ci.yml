@@ -18,6 +18,8 @@ jobs:
         run: npm install
       - name: Build
         run: npm run build
+      - name: SDK tests
+        run: npm test
 
   program:
     name: Anchor build and localnet tests
@@ -41,8 +43,10 @@ jobs:
           chmod +x "$HOME/.cargo/bin/anchor"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           anchor --version
-      - name: Install program tests
-        run: npm install --prefix program
+      - name: Install workspace and program tests
+        run: |
+          npm install
+          npm install --prefix program
       - name: Localnet provider wallet
         run: solana-keygen new --no-bip39-passphrase --force -o dev-wallet.json
       - name: Build, confirm IDL sync, test on localnet
@@ -53,3 +57,4 @@ jobs:
           cmp target/idl/synapse.json ../sdk/src/idl.json
           cmp target/types/synapse.ts ../sdk/src/synapse.ts
           anchor test --skip-build
+          npm test -w sdk

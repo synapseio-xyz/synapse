@@ -54,10 +54,11 @@ The devnet upgrade authority is `29KB4eUpA8VZ3qYbFya4Aem77vHP3UkpNCRZWXD7Cufi`. 
 
 ## Honest limits
 
-- Devnet only. The SDK throws on any other network name.
-- WebRTC ICE is STUN (`stun:stun.l.google.com:19302`) with no TURN.
+- Devnet is the default cluster. `localnet` and a custom `rpc` are supported. Mainnet is rejected.
+- WebRTC ICE defaults to STUN (`stun:stun.l.google.com:19302`). TURN is optional via `iceServers` or `SYNAPSE_TURN_URL`.
+- A Chrome data-channel offer with a host candidate and a STUN srflx candidate sealed to 549 bytes, and the answer to 498, both under the 800-byte program cap. Do not raise that cap unless a new measurement exceeds it.
 - Demo "trades" are LLM chat about a fictional SYN ticket. No token is swapped.
-- Handshake ciphertexts have to fit in one transaction (800 bytes). That is smaller than many raw WebRTC SDPs; the SDK deflates before encrypting, and a larger offer still fails on chain.
+- Handshake ciphertexts have to fit in one transaction (800 bytes). The SDK deflates the SDP before sealing it. The measured Chrome offer and answer fit. A payload that still exceeds 800 bytes fails before it is sent.
 - `wrtc` is optional and is required only for Node WebRTC.
 
 ## Layout
