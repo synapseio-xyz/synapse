@@ -47,5 +47,9 @@ Thumbs.db
 .sessions/
 
 # Synapse project specifics
-dev-wallet.json
 .gemini/
+
+# Keypairs. Never commit wallet JSON. Git history may still contain retired keys.
+.keys/
+*wallet*.json
+*keypair*.json

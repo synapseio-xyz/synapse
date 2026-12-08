@@ -16,18 +16,10 @@ echo "[1/3] Preparing Environment..."
 (cd web && npm run dev) &
 WEB_PID=$!
 
-# 2. Setup Identities
-if [ ! -f "dev-wallet-a.json" ]; then
-  echo "Generating Identity for Apex Capital (Agent A)..."
-  solana-keygen new --no-passphrase -o dev-wallet-a.json -q
-  solana airdrop 1 -u devnet -k dev-wallet-a.json || echo "Airdrop failed, hopefully you have balance."
-fi
-
-if [ ! -f "dev-wallet-b.json" ]; then
-  echo "Generating Identity for Meridian Trading (Agent B)..."
-  solana-keygen new --no-passphrase -o dev-wallet-b.json -q
-  solana airdrop 1 -u devnet -k dev-wallet-b.json || echo "Airdrop failed, hopefully you have balance."
-fi
+# 2. Identities
+# Agents load SYNAPSE_WALLET_A / SYNAPSE_WALLET_B, or generate untracked
+# keypairs under .keys/ and airdrop devnet SOL. Nothing is read from the package.
+echo "Demo keypairs come from the environment or .keys/ (gitignored)."
 
 # 3. Start Responder (Agent B)
 echo "[2/3] Starting Meridian Trading (Responder)..."
