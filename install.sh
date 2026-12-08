@@ -1,20 +1,34 @@
 #!/bin/bash
-echo "Installing Solana..."
-curl -sSfL https://release.solana.com/v1.18.18/install | sh
-export PATH="/home/aob/.local/share/solana/install/active_release/bin:$PATH"
+set -euo pipefail
 
-echo "Installing Anchor via AVM..."
-source ~/.cargo/env
-cargo install --git https://github.com/coral-xyz/anchor avm --locked --force
-~/.cargo/bin/avm install 0.29.0
-~/.cargo/bin/avm use 0.29.0
+ANCHOR_VERSION="0.32.1"
+# Agave CLI for keygen and the local validator. `anchor build` uses this CLI's
+# cargo-build-sbf. Override with SOLANA_RELEASE=vX.Y.Z when you need a pin.
+SOLANA_RELEASE="${SOLANA_RELEASE:-stable}"
 
+echo "Installing Solana (${SOLANA_RELEASE})..."
+sh -c "$(curl -sSfL "https://release.anza.xyz/${SOLANA_RELEASE}/install")"
+export PATH="${HOME}/.local/share/solana/install/active_release/bin:${HOME}/.cargo/bin:${PATH}"
+
+echo "Installing Anchor ${ANCHOR_VERSION}..."
+mkdir -p "${HOME}/.cargo/bin"
+ANCHOR_TARGET="$(rustc -vV | awk '/^host:/{print $2}')"
+ANCHOR_URL="https://github.com/coral-xyz/anchor/releases/download/v${ANCHOR_VERSION}/anchor-${ANCHOR_VERSION}-${ANCHOR_TARGET}"
+if ! curl -fsSL -o "${HOME}/.cargo/bin/anchor" "${ANCHOR_URL}"; then
+  echo "Release binary unavailable; building avm and installing ${ANCHOR_VERSION}."
+  cargo install --git https://github.com/coral-xyz/anchor --tag "v${ANCHOR_VERSION}" avm --locked --force
+  avm install "${ANCHOR_VERSION}"
+  avm use "${ANCHOR_VERSION}"
+fi
+chmod +x "${HOME}/.cargo/bin/anchor"
 
 echo "Installing Node dependencies..."
-cd sdk && npm install && cd ..
-cd program && npm install && cd ..
+npm install
+npm install --prefix program
 
-echo "Building Solana program..."
-cd program && anchor build && cd ..
+echo "Building the Solana program..."
+(cd program && anchor build)
 
 echo "Done."
+anchor --version
+solana --version
