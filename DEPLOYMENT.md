@@ -1,6 +1,6 @@
 # Deployment
 
-Synapse in this repository is a **Solana devnet** program plus off-chain WebRTC. `anchor test` runs on a local validator. It does not deploy.
+Synapse in this repository is a **Solana devnet** program plus off-chain WebRTC. `anchor test` runs on a local validator. It does not deploy. The step-by-step mainnet runbook, with a cost estimate and a pre-mainnet checklist, is [docs/MAINNET.md](docs/MAINNET.md); the demo kit is [docs/DEMO.md](docs/DEMO.md).
 
 ## Program id
 
@@ -72,7 +72,7 @@ Account effects of the upgrade:
 
 ### Mainnet recommendation
 
-There is no mainnet deployment. Before there is one:
+There is no mainnet deployment. The full procedure is [docs/MAINNET.md](docs/MAINNET.md). In short, before there is one:
 
 1. Make the upgrade authority a multisig, for example a [Squads](https://squads.so) v4 vault with at least 2-of-3 signers on separate devices. Deploy the program with your own key, then hand the authority to the vault: `solana program set-upgrade-authority <PROGRAM_ID> --new-upgrade-authority <SQUADS_VAULT> --skip-new-upgrade-authority-signer-check`. Check the vault address twice; a wrong address cannot be undone.
 2. Use verifiable builds (`solana-verify build`, or `anchor build --verifiable`) and publish the hash, so users can check that the deployed binary matches a tagged commit.
@@ -132,11 +132,11 @@ anchor test
 
 ## What this build does not do
 
-- **No mainnet.** The SDK connects to devnet by default, to localnet with `network: "localnet"`, or to a custom RPC with `rpc` / `SYNAPSE_RPC_URL`. It rejects mainnet. There is no mainnet deployment.
+- **No mainnet deployment.** The SDK connects to devnet by default, to localnet with `network: "localnet"`, or to a custom RPC with `rpc` / `SYNAPSE_RPC_URL`. `network: "mainnet-beta"` is a deliberate opt-in that needs a private https RPC and a program id (`programId` / `SYNAPSE_PROGRAM_ID`) and has no default id. Nothing is deployed there; the owner runs [docs/MAINNET.md](docs/MAINNET.md).
 - **No TURN by default.** WebRTC uses `stun:stun.l.google.com:19302` unless `iceServers`, `SYNAPSE_ICE_SERVERS`, or `SYNAPSE_TURN_URL` with `SYNAPSE_TURN_USERNAME` and `SYNAPSE_TURN_CREDENTIAL` configure a relay. Without TURN, peers behind symmetric NAT often cannot connect.
 - **Session payload.** Each encrypted offer and each encrypted answer is capped at 800 bytes. A real Chrome data-channel offer (host candidate plus a STUN srflx candidate) sealed to 549 bytes after deflate and nacl.box; the answer sealed to 498. The cap stays at 800.
 - **Session lifetime.** `created_at` and `expires_at` come from the cluster clock. TTL is 1 to 300 seconds, chosen by the client and capped by the program.
 - **Session rent.** The initiator pays rent for the offer and the responder for the answer. `close_session` (initiator) or `expire_session` (anyone, after `expires_at`) returns each share to whoever paid it.
 - **Accept list.** At most 16 pubkeys, replaced in one `configure_agent` instruction. Capabilities are at most 8 strings of 32 bytes. A 100-pubkey list cannot fit in a Solana transaction.
 - **Simulated trades.** The demo negotiates an OTC ticket with an LLM and records it in the UI. It does not swap tokens.
-- **Node WebRTC** needs the optional `wrtc` package. The CLI does not.
+- **Node WebRTC** needs the optional `wrtc` or `@roamhq/wrtc` package (installed as optional dependencies of the SDK). The CLI does not.
