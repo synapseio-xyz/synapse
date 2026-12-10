@@ -1,12 +1,11 @@
+import type { Program } from "@coral-xyz/anchor";
 import * as fs from "fs";
 import * as path from "path";
 import { Keypair, Connection, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import { getConfigDir, loadKeypairFromFile, getProjectRoot, listLocalWalletFiles } from "./utils";
-import { Program, AnchorProvider, Wallet } from "@coral-xyz/anchor";
-import { IDL } from "@synapse-io/sdk";
 import { parseOutputMode, printJson, printNext } from "./cli-ui";
+import { cliConnection, cliProgram, networkLabel } from "./network";
 
-const RPC_URL = "https://api.devnet.solana.com";
 
 export async function profiles(options: { json?: boolean } = {}) {
   const output = parseOutputMode(options.json);
@@ -17,9 +16,8 @@ export async function profiles(options: { json?: boolean } = {}) {
   const localFiles = listLocalWalletFiles();
 
 
-  const connection = new Connection(RPC_URL, "confirmed");
-  const provider = new AnchorProvider(connection, new Wallet(Keypair.generate()), { commitment: "confirmed" });
-  const program = new Program(IDL as any, provider);
+  const connection = cliConnection();
+  const program = cliProgram(Keypair.generate(), connection);
 
   const rows: Array<{ type: string; name: string; publicKey: string; alias: string; balanceSol: number | null }> = [];
 
@@ -41,7 +39,7 @@ export async function profiles(options: { json?: boolean } = {}) {
   }
 
   if (output === "json") {
-    printJson({ ok: true, network: "devnet", accounts: rows });
+    printJson({ ok: true, network: networkLabel(), accounts: rows });
     return;
   }
 

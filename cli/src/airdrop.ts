@@ -1,12 +1,15 @@
 import { Connection, LAMPORTS_PER_SOL, Keypair } from "@solana/web3.js";
 import * as fs from "fs";
 import { resolveKeypair } from "./utils";
-import { devnetTxUrl, parseOutputMode, printJson, printKv, printNext } from "./cli-ui";
+import { parseOutputMode, printJson, printKv, printNext } from "./cli-ui";
 import { selectWallet, promptAmount } from "./cli-interactive";
+import { cliConnection, explorerTxUrl, networkLabel } from "./network";
 
-const RPC_URL = "https://api.devnet.solana.com";
 
 export async function airdrop(options: { profile?: string; file?: string; amount?: string; json?: boolean }) {
+  if (networkLabel() === "mainnet-beta") {
+    throw new Error("There are no airdrops on mainnet-beta. Fund the wallet by transferring SOL to it.");
+  }
   const output = parseOutputMode(options.json);
   
   let identity;
@@ -29,10 +32,10 @@ export async function airdrop(options: { profile?: string; file?: string; amount
     throw new Error(`Invalid amount '${amountSolInput}'. Provide a positive number.`);
   }
   
-  const connection = new Connection(RPC_URL, "confirmed");
+  const connection = cliConnection();
 
   if (output === "text") {
-    printKv("Airdrop (devnet)", [
+    printKv(`Airdrop (${networkLabel()})`, [
       ["Identity", identity.label],
       ["Public Key", identity.keypair.publicKey.toBase58()],
       ["Amount", `${amountSol} SOL`],
@@ -45,19 +48,19 @@ export async function airdrop(options: { profile?: string; file?: string; amount
   if (output === "json") {
     printJson({
       ok: true,
-      network: "devnet",
+      network: networkLabel(),
       identity: identity.label,
       publicKey: identity.keypair.publicKey.toBase58(),
       amountSol: amountSol,
       signature,
-      explorer: devnetTxUrl(signature),
+      explorer: explorerTxUrl(signature),
     });
     return;
   }
 
   printKv("Airdrop confirmed", [
     ["Signature", signature],
-    ["Explorer", devnetTxUrl(signature)],
+    ["Explorer", explorerTxUrl(signature)],
   ]);
   printNext([
     `synapse wallet balance --profile ${identity.label.split(":").pop()}`,

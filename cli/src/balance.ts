@@ -3,8 +3,8 @@ import * as fs from "fs";
 import { resolveKeypair } from "./utils";
 import { printKv, parseOutputMode, printJson } from "./cli-ui";
 import { selectWallet } from "./cli-interactive";
+import { cliConnection, networkLabel } from "./network";
 
-const RPC_URL = "https://api.devnet.solana.com";
 
 export async function balance(options: { profile?: string, file?: string, json?: boolean }) {
   const output = parseOutputMode(options.json);
@@ -26,7 +26,7 @@ export async function balance(options: { profile?: string, file?: string, json?:
     keypair = resolved.keypair;
   }
 
-  const connection = new Connection(RPC_URL, "confirmed");
+  const connection = cliConnection();
 
   try {
     const balance = await connection.getBalance(keypair.publicKey);
@@ -34,7 +34,7 @@ export async function balance(options: { profile?: string, file?: string, json?:
     if (output === "json") {
       printJson({
         ok: true,
-        network: "devnet",
+        network: networkLabel(),
         identity: label,
         publicKey: keypair.publicKey.toBase58(),
         balanceSol: balance / LAMPORTS_PER_SOL
