@@ -5,7 +5,7 @@ import path from "path";
 import { AnchorProvider, Program, Wallet } from "@coral-xyz/anchor";
 import { Connection, Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import assert from "node:assert/strict";
-import { IDL, SolanaSignalingAdapter, Synapse } from "../src/index";
+import { IDL, SolanaSignalingAdapter, Synapse, agentRegistryAddress } from "../src/index";
 
 const PROGRAM_ID = "eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG";
 const PROGRAM_SO = path.resolve(__dirname, "../../program/target/deploy/synapse.so");
@@ -104,8 +104,12 @@ async function main() {
     assert.deepEqual(Buffer.from(active!.encryptedAnswer!), Buffer.from("phase-2-answer"));
     assert.ok(active!.expiresAt > Date.now());
     assert.ok(active!.createdAt > 1_000_000_000_000);
+    assert.ok(active!.responderRegistry?.equals(agentRegistryAddress(aliasB)));
 
+    // Closing returns the answer rent to the responder, not the initiator.
+    const responderBeforeClose = await connection.getBalance(responderKey.publicKey);
     await initiator.closeSession(record.sessionPDA);
+    assert.ok((await connection.getBalance(responderKey.publicKey)) > responderBeforeClose);
     assert.equal(await signalingA.getSession(record.sessionPDA), undefined);
     assert.equal(await connection.getAccountInfo(record.sessionPDA), null);
     console.log("localnet handshake: register, publish, answer, close ok");

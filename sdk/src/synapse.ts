@@ -37,6 +37,16 @@ export type Synapse = {
           "relations": [
             "session"
           ]
+        },
+        {
+          "name": "responder",
+          "docs": [
+            "`session.responder`; not a signer."
+          ],
+          "writable": true,
+          "relations": [
+            "session"
+          ]
         }
       ],
       "args": []
@@ -218,6 +228,13 @@ export type Synapse = {
         },
         {
           "name": "initiator",
+          "writable": true
+        },
+        {
+          "name": "responder",
+          "docs": [
+            "`session.responder`."
+          ],
           "writable": true
         }
       ],
@@ -411,6 +428,21 @@ export type Synapse = {
       "code": 6011,
       "name": "acceptListTooLong",
       "msg": "Accept list is too long to fit in one transaction."
+    },
+    {
+      "code": 6012,
+      "name": "aliasEmpty",
+      "msg": "Alias must not be empty."
+    },
+    {
+      "code": 6013,
+      "name": "payloadEmpty",
+      "msg": "Encrypted payload must not be empty."
+    },
+    {
+      "code": 6014,
+      "name": "lamportMath",
+      "msg": "Lamport arithmetic overflowed."
     }
   ],
   "types": [
@@ -500,6 +532,14 @@ export type Synapse = {
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "responderRegistry",
+            "docs": [
+              "Agent registry whose firewall admitted this session. Appended last so",
+              "the `initiator` and `responder` memcmp offsets (8 and 40) do not move."
+            ],
+            "type": "pubkey"
           }
         ]
       }

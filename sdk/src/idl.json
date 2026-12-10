@@ -31,6 +31,16 @@
           "relations": [
             "session"
           ]
+        },
+        {
+          "name": "responder",
+          "docs": [
+            "`session.responder`; not a signer."
+          ],
+          "writable": true,
+          "relations": [
+            "session"
+          ]
         }
       ],
       "args": []
@@ -212,6 +222,13 @@
         },
         {
           "name": "initiator",
+          "writable": true
+        },
+        {
+          "name": "responder",
+          "docs": [
+            "`session.responder`."
+          ],
           "writable": true
         }
       ],
@@ -405,6 +422,21 @@
       "code": 6011,
       "name": "AcceptListTooLong",
       "msg": "Accept list is too long to fit in one transaction."
+    },
+    {
+      "code": 6012,
+      "name": "AliasEmpty",
+      "msg": "Alias must not be empty."
+    },
+    {
+      "code": 6013,
+      "name": "PayloadEmpty",
+      "msg": "Encrypted payload must not be empty."
+    },
+    {
+      "code": 6014,
+      "name": "LamportMath",
+      "msg": "Lamport arithmetic overflowed."
     }
   ],
   "types": [
@@ -494,6 +526,14 @@
           {
             "name": "bump",
             "type": "u8"
+          },
+          {
+            "name": "responder_registry",
+            "docs": [
+              "Agent registry whose firewall admitted this session. Appended last so",
+              "the `initiator` and `responder` memcmp offsets (8 and 40) do not move."
+            ],
+            "type": "pubkey"
           }
         ]
       }
