@@ -81,7 +81,8 @@ async function fetchIdentityInfo(connection: Connection, program: Program<any>, 
     const bal = await connection.getBalance(keypair.publicKey);
     balanceSol = bal / LAMPORTS_PER_SOL;
     const accounts = await (program.account as any).agentRegistry.all([
-      { memcmp: { offset: 8 + 4 + 32, bytes: keypair.publicKey.toBase58() } }
+      // AgentRegistry.owner sits right after the 8-byte discriminator.
+      { memcmp: { offset: 8, bytes: keypair.publicKey.toBase58() } }
     ]);
     if (accounts.length > 0) {
       alias = accounts[0].account.alias;
