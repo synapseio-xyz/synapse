@@ -4,14 +4,34 @@ Synapse SDK for Node.js (TypeScript).
 
 ## Cluster
 
-Devnet is the default. `localnet` talks to `http://127.0.0.1:8899`. Pass `rpc` for another endpoint. Mainnet is rejected.
+Devnet is the default. `localnet` talks to `http://127.0.0.1:8899`. Pass `rpc` for another endpoint.
 
 ```ts
 new Synapse({ profile: "apex", keypair, network: "localnet" });
 new Synapse({ profile: "apex", keypair, network: "devnet", rpc: process.env.SYNAPSE_RPC_URL });
 ```
 
-`SYNAPSE_RPC_URL` overrides the devnet endpoint when `rpc` is not set.
+`SYNAPSE_RPC_URL` overrides the endpoint when `rpc` is not set, and `SYNAPSE_PROGRAM_ID` (or the `programId` option) overrides the program id on any network. Neither can select mainnet.
+
+### Mainnet-beta (explicit opt-in)
+
+Mainnet moves real SOL and is never the result of a default or an environment variable. It needs all of:
+
+- `network: "mainnet-beta"`
+- a **private https RPC** in `rpc` or `SYNAPSE_RPC_URL`. The public `api.mainnet-beta.solana.com` endpoints are refused unless you pass `allowPublicMainnetRpc: true` (or set `SYNAPSE_ALLOW_PUBLIC_MAINNET_RPC=1`) for a quick read.
+- the mainnet **program id** in `programId` or `SYNAPSE_PROGRAM_ID`. There is no built-in default; construction throws a clear error without it.
+
+```ts
+const synapse = new Synapse({
+  profile: "apex",
+  keypair,
+  network: "mainnet-beta",
+  rpc: process.env.SYNAPSE_RPC_URL,        // e.g. a Helius or Triton URL
+  programId: process.env.SYNAPSE_PROGRAM_ID,
+});
+```
+
+It logs a `MAINNET-BETA` warning when it starts. `resolveCluster()` and `mainnetBanner()` are exported if you need the same checks. There is no mainnet deployment yet; see [docs/MAINNET.md](../docs/MAINNET.md).
 
 ## Identity
 

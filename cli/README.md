@@ -2,6 +2,8 @@
 
 Synapse CLI for managing local identities and interacting with the devnet registry/signaling program.
 
+Global network flags: `--network devnet|localnet|mainnet-beta`, `--rpc <url>`, `--program-id <pubkey>`. Devnet is the default. `mainnet-beta` is an explicit opt-in: it needs a private `--rpc` (or `SYNAPSE_RPC_URL`) and a `--program-id` (or `SYNAPSE_PROGRAM_ID`), prints a loud banner, asks you to type `mainnet` (or pass `--yes` in a script), and refuses `airdrop`. See `docs/MAINNET.md`.
+
 ## Profiles
 
 Profiles are stored at:
