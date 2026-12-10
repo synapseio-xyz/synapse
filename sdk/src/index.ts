@@ -1,4 +1,5 @@
 import { Keypair, PublicKey, Connection } from "@solana/web3.js";
+import { agentRegistryAddress, globToRegExp } from "./firewall";
 import { Program, AnchorProvider, Wallet } from "@coral-xyz/anchor";
 import bs58 from "bs58";
 import { Channel } from "./channel";
@@ -58,6 +59,7 @@ export class Synapse {
   private onTransaction?: (signature: string, description: string) => void;
   private acceptList: string[] = [];
   private isOpen: boolean = true;
+  private alias?: string;
   private readonly iceServers: IceServer[];
 
   constructor(options: SynapseOptions) {
@@ -110,6 +112,7 @@ export class Synapse {
 
   async register(alias: string, options: { category?: string, capabilities?: string[] } = {}): Promise<void> {
     const signature = await this.registry.register(alias, options.category || "general", options.capabilities || []);
+    this.alias = alias;
     if (signature && this.onTransaction) {
       this.onTransaction(signature as string, `Registered Protocol Alias: ${alias}`);
     }
@@ -250,6 +253,17 @@ export class Synapse {
     const record = await this.signaling.getSession(new PublicKey(sessionPDAStr));
     if (!record) throw new Error(`[SDK] Session ${sessionPDAStr} not found.`);
 
+    // The program checks the firewall of the registry the initiator named. If
+    // this wallet owns several aliases, only answer sessions for this one.
+    if (this.alias && record.responderRegistry) {
+      const expected = agentRegistryAddress(this.alias);
+      if (!record.responderRegistry.equals(expected)) {
+        throw new ConnectionRejectedError(
+          `[Firewall] Session ${sessionPDAStr} was addressed to another alias owned by this wallet.`
+        );
+      }
+    }
+
     // Local Agentic Firewall Check
     if (!this.isOpen) {
       // Find the alias of the initiator to check against acceptList
@@ -260,8 +274,7 @@ export class Synapse {
       const isAuthorized = this.acceptList.some(pattern => {
         if (pattern === initiatorAlias) return true;
         if (pattern.includes("*")) {
-           const regex = new RegExp("^" + pattern.replace(/\./g, "\\.").replace(/\*/g, ".*") + "$");
-           return regex.test(initiatorAlias);
+           return globToRegExp(pattern).test(initiatorAlias);
         }
         return false;
       });
@@ -335,6 +348,7 @@ export { resolveCluster, SynapseCluster } from "./cluster";
 export { resolveIceServers, IceServer } from "./ice";
 export { sealConnectionData, openConnectionData, MAX_ENCRYPTED_SESSION_BYTES } from "./payload";
 export { chainUnixSecondsToMs, isSessionExpired } from "./time";
+export { agentRegistryAddress, globToRegExp } from "./firewall";
 export { ConnectionTimeoutError, ConnectionRejectedError, AgentNotFoundError, AliasTakenError } from "./errors";
 export { SessionManager, ManagedSession } from "./session-manager";
 export { completeConnection, createAnswer, createOffer } from "./webrtc";

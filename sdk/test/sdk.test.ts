@@ -9,6 +9,8 @@ import { FileRegistryAdapter, FileSignalingAdapter } from "../src/file-adapters"
 import { resolveIceServers } from "../src/ice";
 import { Synapse } from "../src/index";
 import { InMemorySignalingAdapter } from "../src/signaling";
+import { agentRegistryAddress, globToRegExp } from "../src/firewall";
+import { ConnectionRejectedError } from "../src/errors";
 import { SessionManager } from "../src/session-manager";
 import { MAX_ENCRYPTED_SESSION_BYTES, sealConnectionData } from "../src/payload";
 import { chainUnixSecondsToMs, isSessionExpired } from "../src/time";
@@ -256,3 +258,34 @@ function restore(name: string, value: string | undefined) {
   if (value === undefined) delete process.env[name];
   else process.env[name] = value;
 }
+
+describe("local firewall", () => {
+  it("treats accept-list globs as literal text apart from *", () => {
+    assert.ok(globToRegExp("desk-*").test("desk-01"));
+    assert.ok(!globToRegExp("desk-*").test("xdesk-01"));
+    assert.ok(globToRegExp("a.b").test("a.b"));
+    assert.ok(!globToRegExp("a.b").test("axb"));
+    // Regex syntax in a pattern is literal, so "(a|b)*" does not match "a".
+    assert.ok(!globToRegExp("(a|b)*").test("a"));
+    assert.ok(globToRegExp("(a|b)*").test("(a|b)x"));
+  });
+
+  it("refuses a session addressed to another alias owned by the same wallet", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "synapse-alias-"));
+    const registry = new FileRegistryAdapter(path.join(dir, "registry.json"));
+    const signaling = new InMemorySignalingAdapter();
+    const owner = Keypair.generate();
+    registry.setOwner("desk-closed", owner.publicKey);
+    const agent = new Synapse({ profile: "desk-closed", keypair: owner, registry, signaling });
+    await agent.register("desk-closed", { category: "desk" });
+
+    const { record } = await signaling.createSession(
+      Keypair.generate().publicKey,
+      owner.publicKey,
+      new Uint8Array([1]),
+      "desk-open"
+    );
+    record.responderRegistry = agentRegistryAddress("desk-open");
+    await assert.rejects(agent.acceptSession(record.sessionPDA.toBase58()), ConnectionRejectedError);
+  });
+});
