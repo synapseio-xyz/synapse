@@ -96,7 +96,7 @@ describe("synapse", () => {
     const pda = agentPda(alias);
     await program.methods
       .registerAgent(alias, category, capabilities)
-      .accounts({
+      .accountsPartial({
         agentRegistry: pda,
         owner: signer.publicKey,
         systemProgram: SystemProgram.programId,
@@ -117,7 +117,7 @@ describe("synapse", () => {
     const pda = agentPda(alias);
     await program.methods
       .configureAgent(acceptList, isOpen, category, capabilities)
-      .accounts({
+      .accountsPartial({
         agentRegistry: pda,
         owner: signer.publicKey,
         systemProgram: SystemProgram.programId,
@@ -137,7 +137,7 @@ describe("synapse", () => {
     const pda = sessionPda(signer.publicKey, responderKey, nonce);
     await program.methods
       .createSession(nonce, ttl, offer, alias)
-      .accounts({
+      .accountsPartial({
         session: pda,
         initiator: signer.publicKey,
         responder: responderKey,
@@ -273,7 +273,7 @@ describe("synapse", () => {
     await expectFailure(
       program.methods
         .configureAgent([], true, null, null)
-        .accounts({
+        .accountsPartial({
           agentRegistry: pda,
           owner: stranger.publicKey,
           systemProgram: SystemProgram.programId,
@@ -302,7 +302,7 @@ describe("synapse", () => {
     await expectFailure(
       program.methods
         .createSession(nonce, 300, Buffer.from("offer"), alias)
-        .accounts({
+        .accountsPartial({
           session: sessionPda(stranger.publicKey, responder.publicKey, nonce),
           initiator: stranger.publicKey,
           responder: responder.publicKey,
@@ -385,7 +385,7 @@ describe("synapse", () => {
     await expectFailure(
       program.methods
         .respondSession(answer)
-        .accounts({
+        .accountsPartial({
           session: pda,
           responder: initiator.publicKey,
           systemProgram: SystemProgram.programId,
@@ -397,7 +397,7 @@ describe("synapse", () => {
 
     await program.methods
       .respondSession(answer)
-      .accounts({
+      .accountsPartial({
         session: pda,
         responder: responder.publicKey,
         systemProgram: SystemProgram.programId,
@@ -408,7 +408,7 @@ describe("synapse", () => {
     const session = await program.account.session.fetch(pda);
     const after = await connection.getAccountInfo(pda);
     assert.equal(statusOf(session.status), "active");
-    assert.deepEqual(Buffer.from(session.encryptedAnswer as number[]), answer);
+    assert.deepEqual(Buffer.from(session.encryptedAnswer!), answer);
     assert.equal(after?.data.length, 8 + sessionBytes(offer.length, answer.length));
     assert.isAbove(after!.data.length, before!.data.length);
   });
@@ -431,7 +431,7 @@ describe("synapse", () => {
     await expectFailure(
       program.methods
         .closeSession()
-        .accounts({
+        .accountsPartial({
           session: pda,
           initiator: responder.publicKey,
           responder: responder.publicKey,
@@ -443,7 +443,7 @@ describe("synapse", () => {
 
     await program.methods
       .closeSession()
-      .accounts({
+      .accountsPartial({
         session: pda,
         initiator: initiator.publicKey,
         responder: responder.publicKey,
@@ -470,7 +470,7 @@ describe("synapse", () => {
     await expectFailure(
       program.methods
         .expireSession()
-        .accounts({
+        .accountsPartial({
           session: longPda,
           initiator: initiator.publicKey,
           responder: responder.publicKey,
@@ -496,7 +496,7 @@ describe("synapse", () => {
       try {
         await program.methods
           .expireSession()
-          .accounts({
+          .accountsPartial({
             session: pda,
             initiator: initiator.publicKey,
             responder: responder.publicKey,
@@ -519,7 +519,7 @@ describe("synapse", () => {
   async function respond(pda: PublicKey, answer: Buffer) {
     await program.methods
       .respondSession(answer)
-      .accounts({
+      .accountsPartial({
         session: pda,
         responder: responder.publicKey,
         systemProgram: SystemProgram.programId,
@@ -535,7 +535,7 @@ describe("synapse", () => {
       try {
         await program.methods
           .expireSession()
-          .accounts({
+          .accountsPartial({
             session: pda,
             initiator: initiator.publicKey,
             responder: responderKey,
@@ -621,7 +621,7 @@ describe("synapse", () => {
     await expectFailure(
       program.methods
         .closeSession()
-        .accounts({
+        .accountsPartial({
           session: pda,
           initiator: initiator.publicKey,
           responder: stranger.publicKey,
@@ -635,7 +635,7 @@ describe("synapse", () => {
     const responderBefore = await connection.getBalance(responder.publicKey);
     await program.methods
       .closeSession()
-      .accounts({
+      .accountsPartial({
         session: pda,
         initiator: initiator.publicKey,
         responder: responder.publicKey,
@@ -665,7 +665,7 @@ describe("synapse", () => {
     await expectFailure(
       program.methods
         .expireSession()
-        .accounts({
+        .accountsPartial({
           session: pda,
           initiator: initiator.publicKey,
           responder: stranger.publicKey,
