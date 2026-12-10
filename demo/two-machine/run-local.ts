@@ -17,6 +17,9 @@ import { Connection } from "@solana/web3.js";
 const root = path.resolve(__dirname, "../..");
 const args = process.argv.slice(2);
 const network = (args.includes("--network") ? args[args.indexOf("--network") + 1] : "localnet") || "localnet";
+// `--allow <list>` is passed to the responder; `--expect-reject` then expects the initiator to fail.
+const allow = args.includes("--allow") ? args[args.indexOf("--allow") + 1] : undefined;
+const expectReject = args.includes("--expect-reject");
 const PROGRAM_ID = "eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG";
 const PROGRAM_SO = path.join(root, "program/target/deploy/synapse.so");
 const port = 18998;
@@ -71,7 +74,7 @@ async function main() {
     }
 
     // Different wallet files per role: the responder uses wallet B, the initiator wallet A.
-    responder = child("responder.ts", ["--alias", alias, "--once", ...netArgs], env, "B");
+    responder = child("responder.ts", ["--alias", alias, ...(expectReject ? [] : ["--once"]), ...(allow ? ["--allow", allow] : []), ...netArgs], env, "B");
     await new Promise<void>((resolve, reject) => {
       const timer = setTimeout(() => reject(new Error("responder did not become ready in 90s")), 90_000);
       responder!.stdout?.on("data", (chunk) => {
@@ -82,6 +85,11 @@ async function main() {
 
     const initiator = child("initiator.ts", ["--responder", alias, ...netArgs], env, "A");
     const code = await new Promise<number>((resolve) => initiator.on("exit", (c) => resolve(c ?? 1)));
+    if (expectReject) {
+      console.log(`\n[rehearsal] initiator exit ${code} (a non-zero exit is the expected result)`);
+      cleanup();
+      process.exit(code !== 0 ? 0 : 1);
+    }
     const responderCode = await new Promise<number | null>((resolve) => {
       if (responder!.exitCode !== null) return resolve(responder!.exitCode);
       const timer = setTimeout(() => resolve(null), 10_000);

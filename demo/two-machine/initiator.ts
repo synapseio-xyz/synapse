@@ -65,6 +65,13 @@ async function main() {
       break;
     } catch (err: any) {
       if (err instanceof ConnectionRejectedError) throw err;
+      const row = found.find((r) => r.alias === responder);
+      if (row && !row.isOpen) {
+        throw new Error(
+          `${responder} has a closed firewall and did not accept this wallet (${err?.message || err}). ` +
+            `Ask machine B to restart with --allow ${alias} (or ${keypair.publicKey.toBase58()}).`
+        );
+      }
       if (err instanceof ConnectionTimeoutError && attempt < 3) {
         log.warn("no answer within 30s, retrying");
         continue;
