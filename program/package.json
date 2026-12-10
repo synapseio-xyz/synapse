@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "test": "TS_NODE_PROJECT=./tsconfig.json mocha -r ts-node/register -t 1000000 'tests/**/*.ts'",
-    "sync-idl": "cp target/idl/synapse.json ../sdk/src/idl.json && cp target/types/synapse.ts ../sdk/src/synapse.ts"
+    "sync-idl": "scripts/idl.sh sync",
+    "check-idl": "scripts/idl.sh check"
   },
   "dependencies": {
     "@coral-xyz/anchor": "0.32.1",

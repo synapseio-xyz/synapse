@@ -2,9 +2,9 @@
   "address": "eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG",
   "metadata": {
     "name": "synapse",
-    "version": "0.1.0",
+    "version": "0.2.0",
     "spec": "0.1.0",
-    "description": "Created with Anchor"
+    "description": "Synapse agent registry and encrypted WebRTC session signaling"
   },
   "instructions": [
     {

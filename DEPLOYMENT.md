@@ -34,20 +34,21 @@ anchor deploy --provider.cluster devnet --provider.wallet /path/to/upgrade-autho
 
 ## IDL sync
 
-The TypeScript client vendors the IDL. After every program change:
+The IDL is frozen in `program/idl/` (canonical) and vendored byte-for-byte in `sdk/src/`. After every program change:
 
 ```bash
 cd program
 anchor build
-npm run sync-idl
+npm run sync-idl    # target/ -> program/idl/ and sdk/src/
+npm run check-idl   # fails on any drift
 ```
 
 That copies:
 
-- `program/target/idl/synapse.json` → `sdk/src/idl.json`
-- `program/target/types/synapse.ts` → `sdk/src/synapse.ts`
+- `program/target/idl/synapse.json` → `program/idl/synapse.json` and `sdk/src/idl.json`
+- `program/target/types/synapse.ts` → `program/idl/synapse.ts` and `sdk/src/synapse.ts`
 
-Commit those two files in the same change as the Rust. CI rebuilds and fails if they drift. Do not hand-edit them.
+Commit them in the same change as the Rust, bump the crate version when the interface changes, and add an entry to [docs/IDL_CHANGELOG.md](docs/IDL_CHANGELOG.md). CI rebuilds the program and fails if the generated IDL or types differ from `program/idl/`, if the SDK copies differ, or if the changelog has no entry for the current version. Do not hand-edit these files.
 
 ## Keys
 
