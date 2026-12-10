@@ -1,10 +1,8 @@
 import { PublicKey } from "@solana/web3.js";
-import IDL from "./idl.json";
-
-const PROGRAM_ID = new PublicKey((IDL as { address: string }).address);
+import { DEVNET_PROGRAM_ID } from "./cluster";
 
 /** PDA of the agent registry for `alias` under the Synapse program. */
-export function agentRegistryAddress(alias: string, programId: PublicKey = PROGRAM_ID): PublicKey {
+export function agentRegistryAddress(alias: string, programId: PublicKey = DEVNET_PROGRAM_ID): PublicKey {
   return PublicKey.findProgramAddressSync(
     [Buffer.from("agent"), Buffer.from(alias)],
     programId

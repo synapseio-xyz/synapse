@@ -4,7 +4,7 @@ import { Keypair, PublicKey } from "@solana/web3.js";
 import fs from "fs";
 import os from "os";
 import path from "path";
-import { resolveCluster } from "../src/cluster";
+import { DEVNET_PROGRAM_ID, resolveCluster } from "../src/cluster";
 import { FileRegistryAdapter, FileSignalingAdapter } from "../src/file-adapters";
 import { resolveIceServers } from "../src/ice";
 import { Synapse } from "../src/index";
@@ -13,6 +13,8 @@ import { agentRegistryAddress, globToRegExp } from "../src/firewall";
 import { ConnectionRejectedError } from "../src/errors";
 import { SessionManager } from "../src/session-manager";
 import { MAX_ENCRYPTED_SESSION_BYTES, sealConnectionData } from "../src/payload";
+import { EventEmitter } from "node:events";
+import { Channel } from "../src/channel";
 import { chainUnixSecondsToMs, isSessionExpired } from "../src/time";
 
 const CHROME_OFFER = `v=0
@@ -179,27 +181,109 @@ describe("identity, cluster, and ICE", () => {
     assert.equal(warnings.some((line) => line.includes("ephemeral")), true);
   });
 
-  it("defaults to devnet, allows localnet and custom RPC, and rejects mainnet", () => {
-    const previousRpc = process.env.SYNAPSE_RPC_URL;
-    delete process.env.SYNAPSE_RPC_URL;
-    try {
-    assert.deepEqual(resolveCluster(), {
-      cluster: "devnet",
-      rpc: "https://api.devnet.solana.com",
-    });
-    assert.equal(resolveCluster({ network: "localnet" }).rpc, "http://127.0.0.1:8899");
+  it("defaults to devnet and allows localnet and a custom RPC", () => {
+    const env = {};
+    const devnet = resolveCluster({}, env);
+    assert.equal(devnet.cluster, "devnet");
+    assert.equal(devnet.rpc, "https://api.devnet.solana.com");
+    assert.ok(devnet.programId.equals(DEVNET_PROGRAM_ID));
+    assert.equal(resolveCluster({ network: "localnet" }, env).rpc, "http://127.0.0.1:8899");
     assert.equal(
-      resolveCluster({ network: "devnet", rpc: "http://127.0.0.1:8899" }).rpc,
+      resolveCluster({ network: "devnet", rpc: "http://127.0.0.1:8899" }, env).rpc,
       "http://127.0.0.1:8899"
     );
-    assert.throws(() => resolveCluster({ network: "mainnet-beta" }), /Mainnet is not supported/);
-    assert.throws(
-      () => resolveCluster({ rpc: "https://api.mainnet-beta.solana.com" }),
-      /Mainnet RPC/
+    assert.equal(
+      resolveCluster({}, { SYNAPSE_RPC_URL: "https://devnet.example-rpc.com/key" }).rpc,
+      "https://devnet.example-rpc.com/key"
     );
+    assert.throws(() => resolveCluster({ network: "testnet" }, env), /Unsupported network/);
+  });
+
+  it("takes a program id from an option or SYNAPSE_PROGRAM_ID on any network", () => {
+    const other = Keypair.generate().publicKey;
+    assert.ok(resolveCluster({ programId: other }, {}).programId.equals(other));
+    assert.ok(
+      resolveCluster({ network: "localnet" }, { SYNAPSE_PROGRAM_ID: other.toBase58() }).programId.equals(other)
+    );
+    // The option wins over the environment.
+    const third = Keypair.generate().publicKey;
+    assert.ok(
+      resolveCluster({ programId: third.toBase58() }, { SYNAPSE_PROGRAM_ID: other.toBase58() }).programId.equals(third)
+    );
+    assert.throws(() => resolveCluster({ programId: "not-a-key" }, {}), /not a valid program id/);
+  });
+
+  it("makes mainnet-beta an explicit opt-in that needs a private RPC and a program id", () => {
+    const programId = Keypair.generate().publicKey.toBase58();
+    const rpc = "https://example.helius-rpc.com/?api-key=x";
+
+    // Never chosen by environment alone.
+    assert.throws(
+      () => resolveCluster({}, { SYNAPSE_RPC_URL: "https://api.mainnet-beta.solana.com" }),
+      /looks like mainnet/
+    );
+    assert.throws(
+      () => resolveCluster({ rpc: "https://mainnet.example-rpc.com" }, {}),
+      /looks like mainnet/
+    );
+
+    assert.throws(() => resolveCluster({ network: "mainnet-beta", programId }, {}), /needs an RPC endpoint/);
+    assert.throws(() => resolveCluster({ network: "mainnet-beta", rpc }, {}), /needs the mainnet program id/);
+
+    const resolved = resolveCluster({ network: "mainnet-beta", rpc, programId }, {});
+    assert.equal(resolved.cluster, "mainnet-beta");
+    assert.equal(resolved.rpc, rpc);
+    assert.equal(resolved.programId.toBase58(), programId);
+
+    // The env fallbacks work once the network is explicit.
+    const fromEnv = resolveCluster(
+      { network: "mainnet" },
+      { SYNAPSE_RPC_URL: rpc, SYNAPSE_PROGRAM_ID: programId }
+    );
+    assert.equal(fromEnv.cluster, "mainnet-beta");
+    assert.equal(fromEnv.rpc, rpc);
+  });
+
+  it("refuses the public mainnet endpoint and plain http unless told otherwise", () => {
+    const programId = Keypair.generate().publicKey.toBase58();
+    const options = { network: "mainnet-beta", programId, rpc: "https://api.mainnet-beta.solana.com" };
+    assert.throws(() => resolveCluster(options, {}), /public, rate-limited/);
+    assert.equal(resolveCluster({ ...options, allowPublicMainnetRpc: true }, {}).rpc, options.rpc);
+    assert.equal(
+      resolveCluster(options, { SYNAPSE_ALLOW_PUBLIC_MAINNET_RPC: "1" }).cluster,
+      "mainnet-beta"
+    );
+    assert.throws(
+      () => resolveCluster({ ...options, rpc: "http://rpc.example.com" }, {}),
+      /must use https/
+    );
+    assert.throws(() => resolveCluster({ ...options, rpc: "nonsense" }, {}), /Invalid mainnet RPC/);
+  });
+
+  it("builds a Synapse on mainnet-beta without sending anything, and fails fast without a program id", () => {
+    const keypair = Keypair.generate();
+    const programId = Keypair.generate().publicKey;
+    assert.throws(
+      () => new Synapse({ profile: "m", keypair, network: "mainnet-beta", rpc: "https://rpc.example.com" }),
+      /needs the mainnet program id/
+    );
+    const warnings: string[] = [];
+    const original = console.warn;
+    console.warn = (...args: unknown[]) => warnings.push(args.join(" "));
+    try {
+      const agent = new Synapse({
+        profile: "m",
+        keypair,
+        network: "mainnet-beta",
+        rpc: "https://rpc.example.com",
+        programId,
+      });
+      assert.equal(agent.cluster, "mainnet-beta");
+      assert.ok(agent.programId.equals(programId));
     } finally {
-      restore("SYNAPSE_RPC_URL", previousRpc);
+      console.warn = original;
     }
+    assert.ok(warnings.some((line) => line.includes("MAINNET-BETA")));
   });
 
   it("adds a TURN server only when url, username, and credential are set", () => {
@@ -287,5 +371,40 @@ describe("local firewall", () => {
     );
     record.responderRegistry = agentRegistryAddress("desk-open");
     await assert.rejects(agent.acceptSession(record.sessionPDA.toBase58()), ConnectionRejectedError);
+  });
+  it("lets an initiator on the accept list through by public key, even when it has an alias", async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "synapse-pubkey-"));
+    const registry = new FileRegistryAdapter(path.join(dir, "registry.json"));
+    const signaling = new InMemorySignalingAdapter();
+    const owner = Keypair.generate();
+    const initiator = Keypair.generate();
+    registry.setOwner("desk-pk", owner.publicKey);
+    registry.setOwner("buyer-pk", initiator.publicKey);
+    const agent = new Synapse({ profile: "desk-pk", keypair: owner, registry, signaling });
+    await agent.register("desk-pk", { category: "desk" });
+    await agent.setAcceptList([initiator.publicKey.toBase58()]);
+    const { record } = await signaling.createSession(initiator.publicKey, owner.publicKey, new Uint8Array([1]), "desk-pk");
+    record.responderRegistry = agentRegistryAddress("desk-pk");
+    // It passes the firewall and then fails on the bogus offer, not on the accept list.
+    await assert.rejects(agent.acceptSession(record.sessionPDA.toBase58()), (err: Error) => !(err instanceof ConnectionRejectedError));
+
+    const stranger = Keypair.generate();
+    registry.setOwner("stranger-pk", stranger.publicKey);
+    const other = await signaling.createSession(stranger.publicKey, owner.publicKey, new Uint8Array([1]), "desk-pk");
+    other.record.responderRegistry = agentRegistryAddress("desk-pk");
+    await assert.rejects(agent.acceptSession(other.record.sessionPDA.toBase58()), ConnectionRejectedError);
+  });
+});
+
+describe("channel", () => {
+  it("reports connected for a peer whose connect event already fired", async () => {
+    const peer: any = new EventEmitter();
+    peer.connected = true;
+    const channel = new Channel(peer);
+    assert.equal(channel.connected, true);
+    let opened = false;
+    channel.onOpen(() => { opened = true; });
+    await Promise.resolve();
+    assert.equal(opened, true);
   });
 });
