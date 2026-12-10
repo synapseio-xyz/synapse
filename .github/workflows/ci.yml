@@ -51,6 +51,9 @@ jobs:
           npm install --prefix program
       - name: Localnet provider wallet
         run: solana-keygen new --no-bip39-passphrase --force -o dev-wallet.json
+      - name: Rust unit tests (account size math)
+        working-directory: program
+        run: cargo test --lib
       - name: Build the program
         working-directory: program
         run: |
