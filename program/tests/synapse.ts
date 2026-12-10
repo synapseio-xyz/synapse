@@ -3,6 +3,8 @@ import { Program } from "@coral-xyz/anchor";
 import { Synapse } from "../target/types/synapse";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
 import { assert } from "chai";
+import fs from "fs";
+import path from "path";
 
 const MAX_PAYLOAD_LEN = 800;
 const MAX_ACCEPT_LIST = 16;
@@ -681,5 +683,86 @@ describe("synapse", () => {
     assert.equal(await connection.getBalance(responder.publicKey), responderBefore + answerRent);
     assert.equal(await connection.getBalance(initiator.publicKey), initiatorBefore + created);
     assert.isNull(await connection.getAccountInfo(pda));
+  });
+
+  it("still closes when the responder emptied its wallet after answering", async () => {
+    const drained = Keypair.generate();
+    const signature = await connection.requestAirdrop(drained.publicKey, LAMPORTS_PER_SOL);
+    const latest = await connection.getLatestBlockhash();
+    await connection.confirmTransaction({ signature, ...latest });
+
+    const alias = nextAlias("drn");
+    await register(drained, alias);
+    const pda = await create(
+      initiator,
+      drained.publicKey,
+      alias,
+      nextNonce(),
+      300,
+      Buffer.from("offer")
+    );
+    await program.methods
+      .respondSession(Buffer.from("answer"))
+      .accountsPartial({
+        session: pda,
+        responder: drained.publicKey,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([drained])
+      .rpc();
+
+    // Move every lamport out. The provider wallet pays the fee, so the
+    // responder account stops existing.
+    const balance = await connection.getBalance(drained.publicKey);
+    const tx = new anchor.web3.Transaction().add(
+      SystemProgram.transfer({
+        fromPubkey: drained.publicKey,
+        toPubkey: provider.wallet.publicKey,
+        lamports: balance,
+      })
+    );
+    await provider.sendAndConfirm(tx, [drained]);
+    assert.equal(await connection.getBalance(drained.publicKey), 0);
+
+    const lamports = (await connection.getAccountInfo(pda))!.lamports;
+    const before = await connection.getBalance(initiator.publicKey);
+    await program.methods
+      .closeSession()
+      .accountsPartial({
+        session: pda,
+        initiator: initiator.publicKey,
+        responder: drained.publicKey,
+      })
+      .signers([initiator])
+      .rpc();
+    assert.equal(await connection.getBalance(initiator.publicKey), before + lamports);
+    assert.equal(await connection.getBalance(drained.publicKey), 0);
+  });
+
+  it("expires a pre-0.2.0 session slab and returns all of its rent to the initiator", async () => {
+    const legacy = JSON.parse(
+      fs.readFileSync(path.join(__dirname, "fixtures/legacy-session.meta.json"), "utf8")
+    );
+    const pda = new PublicKey(legacy.session);
+    const legacyInitiator = new PublicKey(legacy.initiator);
+    const legacyResponder = new PublicKey(legacy.responder);
+    const info = await connection.getAccountInfo(pda);
+    assert.equal(info?.data.length, 4008);
+    const session = await program.account.session.fetch(pda);
+    assert.ok(session.initiator.equals(legacyInitiator));
+    assert.equal(statusOf(session.status), "active");
+    assert.ok(session.responderRegistry.equals(PublicKey.default));
+
+    await program.methods
+      .expireSession()
+      .accountsPartial({
+        session: pda,
+        initiator: legacyInitiator,
+        responder: legacyResponder,
+      })
+      .rpc();
+    assert.isNull(await connection.getAccountInfo(pda));
+    assert.equal(await connection.getBalance(legacyInitiator), info!.lamports);
+    assert.equal(await connection.getBalance(legacyResponder), 0);
   });
 });

@@ -18,3 +18,14 @@ wallet = "../dev-wallet.json"
 
 [scripts]
 test = "npm test"
+
+# Any [test.validator] table makes Anchor pass --bind-address, and its
+# 0.0.0.0 default makes Agave 3+ refuse to start, so bind to loopback.
+[test.validator]
+bind_address = "127.0.0.1"
+
+# Synthetic pre-0.2.0 Session (fixed 4008-byte slab) so the suite can check
+# that the upgraded program still expires legacy accounts.
+[[test.validator.account]]
+address = "CK3MF25efAoiN9dDYodjyMFVF9cfp3eJoh2qEvg2vjyk"
+filename = "tests/fixtures/legacy-session.json"

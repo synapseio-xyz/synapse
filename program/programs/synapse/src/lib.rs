@@ -208,11 +208,17 @@ fn refund_answer_rent<'info>(
     let Some(answer) = session.encrypted_answer.as_ref() else {
         return Ok(());
     };
-    let rent = Rent::get()?;
     let offer_len = session.encrypted_offer.len();
+    let session_info = session.to_account_info();
+    // Only sessions answered through this program's realloc have exactly this
+    // size. Pre-0.2.0 sessions are fixed 4008-byte slabs whose rent the
+    // initiator paid in full, so all of it goes back to the initiator.
+    if session_info.data_len() != 8 + Session::space(offer_len, Some(answer.len())) {
+        return Ok(());
+    }
+    let rent = Rent::get()?;
     let with_answer = rent.minimum_balance(8 + Session::space(offer_len, Some(answer.len())));
     let without_answer = rent.minimum_balance(8 + Session::space(offer_len, None));
-    let session_info = session.to_account_info();
     let refund = with_answer
         .saturating_sub(without_answer)
         .min(session_info.lamports());
@@ -227,6 +233,13 @@ fn refund_answer_rent<'info>(
         .lamports()
         .checked_add(refund)
         .ok_or(ErrorCode::LamportMath)?;
+    // A responder wallet that was emptied after answering no longer exists.
+    // Crediting it less than the rent-exempt minimum would make the runtime
+    // reject the transaction, letting the responder block close and expire.
+    // In that case the initiator keeps the whole balance.
+    if responder_lamports < rent.minimum_balance(responder.data_len()) {
+        return Ok(());
+    }
     **session_info.try_borrow_mut_lamports()? = session_lamports;
     **responder.try_borrow_mut_lamports()? = responder_lamports;
     Ok(())
