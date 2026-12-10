@@ -68,3 +68,5 @@ jobs:
       # program/ is outside the npm workspace, so run the SDK suite from the root.
       - name: SDK tests and localnet handshake
         run: npm test
+      - name: Two-process demo rehearsal on localnet (real WebRTC between two agents)
+        run: npm run demo:two-machine

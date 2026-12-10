@@ -12,11 +12,14 @@
     "build-sdk": "npm run build -w sdk",
     "type-check": "npx tsc --noEmit",
     "build": "npm run build -w sdk && npm run build -w cli && npm run build -w demo && npm run build -w web",
-    "test": "npm test -w sdk",
+    "test": "npm run build -w sdk && npm run build -w cli && npm test -w sdk && npm test -w cli",
     "agent-a": "npm run agent-a -w demo",
     "agent-b": "npm run agent-b -w demo",
     "demo:local": "npx ts-node --transpile-only demo/start.ts",
-    "dev": "npm run dev -w web"
+    "dev": "npm run dev -w web",
+    "demo:responder": "npm run build-sdk && npm run two-machine:responder -w demo --",
+    "demo:initiator": "npm run build-sdk && npm run two-machine:initiator -w demo --",
+    "demo:two-machine": "npm run build-sdk && ts-node --transpile-only demo/two-machine/run-local.ts"
   },
   "dependencies": {
     "ts-node": "^10.9.2",
