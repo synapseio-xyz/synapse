@@ -1,12 +1,11 @@
+import type { Program } from "@coral-xyz/anchor";
 import { Keypair, Connection, PublicKey } from "@solana/web3.js";
 import * as fs from "fs";
 import { resolveKeypair } from "./utils";
-import { Program, AnchorProvider, Wallet } from "@coral-xyz/anchor";
-import { IDL } from "@synapse-io/sdk";
-import { devnetTxUrl, printKv, printNext } from "./cli-ui";
+import { printKv, printNext } from "./cli-ui";
 import { selectWallet, promptInput } from "./cli-interactive";
+import { cliConnection, cliProgram, explorerTxUrl } from "./network";
 
-const RPC_URL = "https://api.devnet.solana.com";
 
 export async function publish(options: { 
   profile?: string, 
@@ -24,9 +23,8 @@ export async function publish(options: {
     identity = resolveKeypair({ profile: options.profile, file: options.file });
   }
 
-  const connection = new Connection(RPC_URL, "confirmed");
-  const provider = new AnchorProvider(connection, new Wallet(identity.keypair), { commitment: "confirmed" });
-  const program = new Program(IDL as any, provider);
+  const connection = cliConnection();
+  const program = cliProgram(identity.keypair, connection);
 
   const [registryPDA] = PublicKey.findProgramAddressSync(
     [Buffer.from("agent"), Buffer.from(await getAlias(program, identity.keypair.publicKey))],
@@ -66,7 +64,7 @@ export async function publish(options: {
     ["Category", finalCategory || registry.category || "general"],
     ["Capabilities", (finalCaps || registry.capabilities || []).join(",") || "none"],
     ["Signature", signature],
-    ["Explorer", devnetTxUrl(signature)],
+    ["Explorer", explorerTxUrl(signature)],
   ]);
   
   printNext([

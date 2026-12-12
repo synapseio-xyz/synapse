@@ -12,6 +12,7 @@ import { setAccept } from "./set-accept";
 import { publish } from "./publish";
 import { transfer } from "./transfer";
 import { printHeader } from "./cli-ui";
+import { activateNetwork } from "./network";
 const { Select } = require("enquirer");
 const program = new Command();
 
@@ -21,7 +22,31 @@ program
   .version(pkg.version)
   .option("-p, --profile <name>", "The profile to use")
   .option("--json", "Output results in JSON format", false)
-  .option("--debug", "Show full stack traces for errors", false);
+  .option("--debug", "Show full stack traces for errors", false)
+  .option("--network <name>", "devnet (default), localnet, or mainnet-beta (real SOL, needs --rpc and --program-id)")
+  .option("--rpc <url>", "RPC endpoint (or SYNAPSE_RPC_URL). Required for mainnet-beta; the public endpoint is refused")
+  .option("--program-id <pubkey>", "Synapse program id (or SYNAPSE_PROGRAM_ID). Required for mainnet-beta")
+  .option("--allow-public-mainnet-rpc", "Allow the rate-limited public mainnet RPC endpoint", false)
+  .option("--yes", "Skip the mainnet confirmation prompt (scripts only)", false);
+
+// Resolve the network once before any command runs. Mainnet prints a banner
+// and asks for confirmation; it is never selected by environment variables.
+program.hook("preAction", async (thisCommand) => {
+  const o = thisCommand.optsWithGlobals();
+  try {
+    await activateNetwork({
+      network: o.network,
+      rpc: o.rpc,
+      programId: o.programId,
+      allowPublicMainnetRpc: o.allowPublicMainnetRpc,
+      yes: o.yes,
+    });
+  } catch (err: any) {
+    if (o.debug) console.error(err);
+    else console.error(`\n[CLI] ${err.message}`);
+    process.exit(1);
+  }
+});
 
 // --- Sub-Menu Helpers ---
 
@@ -149,7 +174,7 @@ account.command("export").description("Export secret key").option("-f, --file <p
 account.action(async () => { if (process.argv.length === 3) await wrap(runAccountMenu)(); else account.help(); });
 
 const wallet = program.command("wallet").description("Wallet operations (SOL)");
-wallet.command("airdrop").description("Request devnet SOL airdrop").option("-a, --amount <sol>", "Amount of SOL to request").option("-f, --file <path>", "Direct path to a wallet JSON file").action(wrap(async (options) => { await airdrop({ ...program.opts(), ...options } as any); }));
+wallet.command("airdrop").description("Request devnet or localnet SOL airdrop").option("-a, --amount <sol>", "Amount of SOL to request").option("-f, --file <path>", "Direct path to a wallet JSON file").action(wrap(async (options) => { await airdrop({ ...program.opts(), ...options } as any); }));
 wallet.command("balance").description("Check SOL balance").option("-f, --file <path>", "Direct path to a wallet JSON file").action(wrap(async (options) => { await balance({ ...program.opts(), ...options } as any); }));
 wallet.command("transfer").description("Transfer SOL between wallets").option("-f, --from <path>", "Source wallet file or profile name").option("-t, --to <pubkey>", "Recipient public key or alias").option("-a, --amount <sol>", "Amount of SOL to transfer").action(wrap(async (options) => { await transfer({ ...program.opts(), ...options } as any); }));
 wallet.action(async () => { if (process.argv.length === 3) await wrap(runWalletMenu)(); else wallet.help(); });

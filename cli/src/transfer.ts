@@ -1,10 +1,10 @@
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction, sendAndConfirmTransaction } from "@solana/web3.js";
 import * as fs from "fs";
 import { resolveKeypair } from "./utils";
-import { printKv, devnetTxUrl } from "./cli-ui";
+import { printKv } from "./cli-ui";
 import { selectWallet, promptAmount, selectRecipient } from "./cli-interactive";
+import { cliConnection, explorerTxUrl } from "./network";
 
-const RPC_URL = "https://api.devnet.solana.com";
 
 export async function transfer(options: { from?: string, to?: string, amount?: string, file?: string, profile?: string }) {
   const source = options.file || options.from;
@@ -37,7 +37,7 @@ export async function transfer(options: { from?: string, to?: string, amount?: s
   const toPubkey = new PublicKey(toInput);
   const amount = parseFloat(amountInput) * LAMPORTS_PER_SOL;
 
-  const connection = new Connection(RPC_URL, "confirmed");
+  const connection = cliConnection();
 
   printKv("Initiating Transfer", [
     ["From", `${fromKeypair.publicKey.toBase58()} (${label})`],
@@ -56,7 +56,7 @@ export async function transfer(options: { from?: string, to?: string, amount?: s
   try {
     const signature = await sendAndConfirmTransaction(connection, transaction, [fromKeypair]);
     console.log(`\n[CLI] SUCCESS!`);
-    console.log(`Explorer: ${devnetTxUrl(signature)}`);
+    console.log(`Explorer: ${explorerTxUrl(signature)}`);
     console.log(`---------------------------------------------------------`);
   } catch (err: any) {
     console.error(`\n[CLI] Transfer failed: ${err.message}`);

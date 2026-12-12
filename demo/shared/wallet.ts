@@ -2,7 +2,7 @@ import { Keypair, Connection, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
 
-const DEVNET_RPC = process.env.SYNAPSE_RPC_URL || "https://api.devnet.solana.com";
+import { demoNetwork } from "./network";
 
 /**
  * Loads a demo identity without ever reading a keypair shipped in the package.
@@ -77,13 +77,22 @@ function keypairFromFile(walletPath: string): Keypair {
 }
 
 async function ensureDevnetFuel(keypair: Keypair): Promise<void> {
-  const connection = new Connection(DEVNET_RPC, "confirmed");
+  const { cluster, rpc } = await demoNetwork();
+  if (cluster === "mainnet-beta") {
+    const connection = new Connection(rpc, "confirmed");
+    const balance = await connection.getBalance(keypair.publicKey).catch(() => 0);
+    console.log(
+      `[Solana] ${keypair.publicKey.toBase58()} holds ${(balance / LAMPORTS_PER_SOL).toFixed(4)} SOL on mainnet-beta. No airdrop. Fund it yourself.`
+    );
+    return;
+  }
+  const connection = new Connection(rpc, "confirmed");
   try {
     const balance = await connection.getBalance(keypair.publicKey);
     if (balance >= 0.05 * LAMPORTS_PER_SOL) return;
 
     console.log(
-      `[Solana] ${keypair.publicKey.toBase58()} is low on devnet SOL. Requesting an airdrop...`
+      `[Solana] ${keypair.publicKey.toBase58()} is low on ${cluster} SOL. Requesting an airdrop...`
     );
     const signature = await connection.requestAirdrop(keypair.publicKey, 1 * LAMPORTS_PER_SOL);
     const latestBlockhash = await connection.getLatestBlockhash();
@@ -95,7 +104,7 @@ async function ensureDevnetFuel(keypair: Keypair): Promise<void> {
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : String(err);
     console.warn(
-      `[Solana] Devnet airdrop skipped: ${message}. Fund this keypair manually if the demo needs SOL.`
+      `[Solana] Airdrop skipped: ${message}. Fund this keypair manually if the demo needs SOL.`
     );
   }
 }

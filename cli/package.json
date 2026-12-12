@@ -12,7 +12,8 @@
   "scripts": {
     "build": "tsc",
     "prepublishOnly": "npm run build",
-    "start": "node dist/index.js"
+    "start": "node dist/index.js",
+    "test": "TS_NODE_PROJECT=tsconfig.test.json node --require ts-node/register --test test/network.test.ts"
   },
   "keywords": [
     "solana",
@@ -33,6 +34,7 @@
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
-    "typescript": "^5.0.0"
+    "typescript": "^5.0.0",
+    "ts-node": "^10.9.2"
   }
 }

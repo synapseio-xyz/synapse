@@ -36,11 +36,17 @@ interface SynapseOptions {
   maxConcurrent?: number;
   accept?: string[];
   /**
-   * `devnet` (default) or `localnet`. Mainnet is rejected.
-   * Pass `rpc` for a custom endpoint. This does not enable mainnet.
+   * `devnet` (default), `localnet`, or `mainnet-beta`.
+   * Mainnet is an explicit opt-in: it needs `rpc` (or SYNAPSE_RPC_URL) and
+   * `programId` (or SYNAPSE_PROGRAM_ID), and refuses the public
+   * api.mainnet-beta.solana.com endpoint unless `allowPublicMainnetRpc` is set.
    */
-  network?: SynapseCluster;
+  network?: SynapseCluster | "mainnet";
   rpc?: string;
+  /** Program id for this network. Defaults to the devnet deployment. */
+  programId?: string | PublicKey;
+  /** Permit the public, rate-limited mainnet RPC endpoint. */
+  allowPublicMainnetRpc?: boolean;
   /** Overrides STUN/TURN. See `resolveIceServers` for env configuration. */
   iceServers?: IceServer[];
   onTransaction?: (signature: string, description: string) => void;
@@ -61,15 +67,31 @@ export class Synapse {
   private isOpen: boolean = true;
   private alias?: string;
   private readonly iceServers: IceServer[];
+  readonly cluster: SynapseCluster;
+  readonly programId: PublicKey;
 
   constructor(options: SynapseOptions) {
     this.profile = options.profile;
     this.keypair = resolveIdentity(options);
     this.iceServers = resolveIceServers(options.iceServers);
 
+    const resolved = resolveCluster({
+      network: options.network,
+      rpc: options.rpc,
+      programId: options.programId,
+      allowPublicMainnetRpc: options.allowPublicMainnetRpc,
+    });
+    this.cluster = resolved.cluster;
+    this.programId = resolved.programId;
+    if (resolved.cluster === "mainnet-beta") {
+      console.warn(
+        `[SDK] MAINNET-BETA: ${this.profile} uses program ${resolved.programId.toBase58()} on ${new URL(resolved.rpc).hostname}. Transactions spend real SOL.`
+      );
+    }
+
     // Default to Solana if no adapters provided
     if (!options.registry || !options.signaling) {
-      const { cluster, rpc } = resolveCluster({ network: options.network, rpc: options.rpc });
+      const { cluster, rpc } = resolved;
       const connection = new Connection(rpc, "confirmed");
       const provider = new AnchorProvider(connection, new Wallet(this.keypair), {
         commitment: "confirmed",
@@ -77,7 +99,10 @@ export class Synapse {
         // even when the transaction itself succeeds.
         skipPreflight: cluster === "localnet",
       });
-      const program = new Program(IDL as any, provider);
+      const program = new Program(
+        { ...(IDL as object), address: this.programId.toBase58() } as any,
+        provider
+      );
       this.registry = options.registry || new SolanaRegistryAdapter(program);
       this.signaling = options.signaling || new SolanaSignalingAdapter(program);
     } else {
@@ -256,7 +281,7 @@ export class Synapse {
     // The program checks the firewall of the registry the initiator named. If
     // this wallet owns several aliases, only answer sessions for this one.
     if (this.alias && record.responderRegistry) {
-      const expected = agentRegistryAddress(this.alias);
+      const expected = agentRegistryAddress(this.alias, this.programId);
       if (!record.responderRegistry.equals(expected)) {
         throw new ConnectionRejectedError(
           `[Firewall] Session ${sessionPDAStr} was addressed to another alias owned by this wallet.`
@@ -272,7 +297,8 @@ export class Synapse {
       const initiatorAlias = entry?.alias || record.initiator.toBase58();
       
       const isAuthorized = this.acceptList.some(pattern => {
-        if (pattern === initiatorAlias) return true;
+        // Entries may be an alias, a glob over aliases, or a wallet address.
+        if (pattern === initiatorAlias || pattern === record.initiator.toBase58()) return true;
         if (pattern.includes("*")) {
            return globToRegExp(pattern).test(initiatorAlias);
         }
@@ -344,7 +370,7 @@ export { generateKeypair, loadKeypair, saveKeypair } from "./keypair";
 export { RegistryAdapter, SolanaRegistryAdapter, Registry } from "./registry";
 export { SolanaSignalingAdapter, InMemorySignalingAdapter, SessionRecord } from "./signaling";
 export { FileRegistryAdapter, FileSignalingAdapter } from "./file-adapters";
-export { resolveCluster, SynapseCluster } from "./cluster";
+export { resolveCluster, mainnetBanner, DEVNET_PROGRAM_ID, SynapseCluster, ResolveClusterOptions, ResolvedCluster } from "./cluster";
 export { resolveIceServers, IceServer } from "./ice";
 export { sealConnectionData, openConnectionData, MAX_ENCRYPTED_SESSION_BYTES } from "./payload";
 export { chainUnixSecondsToMs, isSessionExpired } from "./time";

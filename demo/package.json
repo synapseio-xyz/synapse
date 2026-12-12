@@ -18,7 +18,9 @@
     "agent-b": "TS_NODE_FILES=true ts-node agent-b/index.ts",
     "bridge": "TS_NODE_FILES=true ts-node shared/ws-bridge.ts",
     "build": "rm -rf dist && tsc && sed -i '1i #!/usr/bin/env node' dist/start.js && chmod +x dist/start.js",
-    "prepublishOnly": "npm run build"
+    "prepublishOnly": "npm run build",
+    "two-machine:responder": "TS_NODE_FILES=true ts-node two-machine/responder.ts",
+    "two-machine:initiator": "TS_NODE_FILES=true ts-node two-machine/initiator.ts"
   },
   "dependencies": {
     "@coral-xyz/anchor": "0.32.1",
