@@ -10,6 +10,7 @@
   ],
   "scripts": {
     "build": "tsc",
+    "test": "TS_NODE_PROJECT=tsconfig.test.json node --require ts-node/register --test test/sdk.test.ts && TS_NODE_PROJECT=tsconfig.test.json node --require ts-node/register test/localnet-run.ts",
     "prepublishOnly": "npm run build"
   },
   "keywords": [
@@ -34,11 +35,13 @@
     "ws": "^8.0.0"
   },
   "optionalDependencies": {
+    "@roamhq/wrtc": "^0.10.0",
     "wrtc": "^0.4.7"
   },
   "devDependencies": {
     "@types/ed2curve": "^0.2.4",
     "@types/simple-peer": "^9.11.8",
+    "@types/node": "^22.0.0",
     "@types/ws": "^8.5.10",
     "ts-node": "^10.9.1",
     "typescript": "^5.0.0"

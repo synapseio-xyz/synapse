@@ -7,6 +7,7 @@ import {
 import { Program, AnchorProvider, Wallet } from "@coral-xyz/anchor";
 import { Connection, Keypair } from "@solana/web3.js";
 import { UIBridge } from "../shared/ui-bridge";
+import { demoNetwork } from "../shared/network";
 import { config } from "./config";
 import { Message } from "../shared/schema";
 import {
@@ -50,9 +51,13 @@ async function main() {
   const responderAlias = process.env.RESPONDER_ALIAS || "meridian-trading-dev-stable";
   const { loadOrCreateWallet } = await import("../shared/wallet");
   const walletKeypair = await loadOrCreateWallet("dev-wallet-a");
+  const net = await demoNetwork();
   const synapse = new Synapse({
     profile: config.alias,
     keypair: walletKeypair,
+    network: net.cluster,
+    rpc: net.rpc,
+    programId: net.programId,
     onTransaction: (signature, description) => {
       ui.notify("blockchain_tx", { signature, description });
     }

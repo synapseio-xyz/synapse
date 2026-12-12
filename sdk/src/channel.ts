@@ -19,6 +19,8 @@ export class Channel {
 
   constructor(peer: Peer.Instance) {
     this.peer = peer;
+    // connect() hands back a peer whose "connect" event has already fired.
+    this.isOpen = (peer as { connected?: boolean }).connected === true;
 
     this.peer.on("connect", () => {
       this.isOpen = true;

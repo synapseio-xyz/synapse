@@ -1,12 +1,11 @@
 import { Keypair, Connection } from "@solana/web3.js";
-import { Program, AnchorProvider, Wallet } from "@coral-xyz/anchor";
-import { Synapse, SolanaRegistryAdapter, SolanaSignalingAdapter, IDL } from "@synapse-io/sdk";
+import { Synapse, SolanaRegistryAdapter, SolanaSignalingAdapter } from "@synapse-io/sdk";
 import * as fs from "fs";
 import { resolveKeypair } from "./utils";
 import { printKv, printNext } from "./cli-ui";
 import { selectWallet, promptInput } from "./cli-interactive";
+import { cliConnection, cliProgram, getCliNetwork } from "./network";
 
-const RPC_URL = "https://api.devnet.solana.com";
 
 export async function register(alias: string | undefined, options: { 
   profile?: string, 
@@ -30,17 +29,17 @@ export async function register(alias: string | undefined, options: {
   }
   if (!finalAlias) throw new Error("Alias is required");
 
-  const connection = new Connection(RPC_URL, "confirmed");
-  const provider = new AnchorProvider(connection, new Wallet(identity.keypair), {
-    commitment: "confirmed",
-  });
-  const program = new Program(IDL as any, provider as any);
+  const connection = cliConnection();
+  const program = cliProgram(identity.keypair, connection) as any;
 
   const synapse = new Synapse({
     profile: identity.label,
     keypair: identity.keypair,
     registry: new SolanaRegistryAdapter(program as any),
     signaling: new SolanaSignalingAdapter(program as any),
+    network: getCliNetwork().cluster,
+    rpc: getCliNetwork().rpc,
+    programId: getCliNetwork().programId,
   });
 
   await synapse.register(finalAlias, { 

@@ -1,4 +1,5 @@
 import Peer from "simple-peer";
+import { IceServer, resolveIceServers } from "./ice";
 
 /**
  * WRTC Wrapper for Node.js environments.
@@ -6,15 +7,20 @@ import Peer from "simple-peer";
  * The SDK loads it lazily to avoid breaking the CLI for users who don't need P2P.
  */
 function getWrtc() {
-  try {
-    return require("wrtc");
-  } catch (e) {
-    throw new Error(
-      "[Synapse SDK] The 'wrtc' dependency is missing. " +
-      "This is required for P2P connections in Node.js environments. " +
-      "Run 'npm install wrtc' to enable P2P communication."
-    );
+  // `wrtc` 0.4.x has no prebuilt binaries for current Node releases.
+  // `@roamhq/wrtc` is a maintained fork with the same API.
+  for (const name of ["wrtc", "@roamhq/wrtc"]) {
+    try {
+      return require(name);
+    } catch {
+      // try the next implementation
+    }
   }
+  throw new Error(
+    "[Synapse SDK] No WebRTC implementation found. " +
+    "P2P in Node.js needs 'wrtc' or '@roamhq/wrtc'. " +
+    "Run 'npm install @roamhq/wrtc' to enable P2P communication."
+  );
 }
 
 export interface ConnectionData {
@@ -27,17 +33,17 @@ export interface WebRTCConnection {
   data: ConnectionData;
 }
 
-const ICE_CONFIG: RTCConfiguration = {
-  iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-};
+function iceConfig(iceServers?: IceServer[]): RTCConfiguration {
+  return { iceServers: iceServers && iceServers.length > 0 ? iceServers : resolveIceServers() };
+}
 
-export async function createOffer(): Promise<WebRTCConnection> {
+export async function createOffer(iceServers?: IceServer[]): Promise<WebRTCConnection> {
   const wrtc = getWrtc();
   return new Promise((resolve, reject) => {
     const peer = new Peer({
       initiator: true,
       trickle: false,
-      config: ICE_CONFIG,
+      config: iceConfig(iceServers),
       wrtc,
     });
 
@@ -51,13 +57,16 @@ export async function createOffer(): Promise<WebRTCConnection> {
   });
 }
 
-export async function createAnswer(offerData: ConnectionData): Promise<WebRTCConnection> {
+export async function createAnswer(
+  offerData: ConnectionData,
+  iceServers?: IceServer[]
+): Promise<WebRTCConnection> {
   const wrtc = getWrtc();
   return new Promise((resolve, reject) => {
     const peer = new Peer({
       initiator: false,
       trickle: false,
-      config: ICE_CONFIG,
+      config: iceConfig(iceServers),
       wrtc,
     });
 

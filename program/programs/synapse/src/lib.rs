@@ -95,6 +95,9 @@ pub mod synapse {
         let session = &mut ctx.accounts.session;
         session.initiator = initiator;
         session.responder = ctx.accounts.responder.key();
+        // Bind the session to the alias whose firewall was checked, so a wallet
+        // that owns several aliases can tell which policy admitted this session.
+        session.responder_registry = responder_registry.key();
         session.encrypted_offer = encrypted_offer;
         session.encrypted_answer = None;
         session.status = SessionStatus::Pending;
@@ -132,8 +135,11 @@ pub mod synapse {
         Ok(())
     }
 
-    pub fn close_session(_ctx: Context<CloseSession>) -> Result<()> {
-        Ok(())
+    pub fn close_session(ctx: Context<CloseSession>) -> Result<()> {
+        refund_answer_rent(
+            &ctx.accounts.session,
+            &ctx.accounts.responder.to_account_info(),
+        )
     }
 
     pub fn expire_session(ctx: Context<ExpireSession>) -> Result<()> {
@@ -143,11 +149,12 @@ pub mod synapse {
             ErrorCode::SessionNotExpired
         );
 
-        Ok(())
+        refund_answer_rent(session, &ctx.accounts.responder.to_account_info())
     }
 }
 
 fn validate_alias(alias: &str) -> Result<()> {
+    require!(!alias.is_empty(), ErrorCode::AliasEmpty);
     require!(alias.len() <= MAX_ALIAS_LEN, ErrorCode::AliasTooLong);
     Ok(())
 }
@@ -183,10 +190,58 @@ fn validate_ttl(ttl_seconds: u32) -> Result<()> {
 }
 
 fn validate_payload(payload: &[u8]) -> Result<()> {
+    require!(!payload.is_empty(), ErrorCode::PayloadEmpty);
     require!(
         payload.len() <= Session::MAX_PAYLOAD_LEN,
         ErrorCode::PayloadTooLarge
     );
+    Ok(())
+}
+
+/// The responder pays the rent for the bytes `respond_session` adds. Return
+/// that share to the responder before Anchor's `close` sends the rest of the
+/// account's lamports to the initiator.
+fn refund_answer_rent<'info>(
+    session: &Account<'info, Session>,
+    responder: &AccountInfo<'info>,
+) -> Result<()> {
+    let Some(answer) = session.encrypted_answer.as_ref() else {
+        return Ok(());
+    };
+    let offer_len = session.encrypted_offer.len();
+    let session_info = session.to_account_info();
+    // Only sessions answered through this program's realloc have exactly this
+    // size. Pre-0.2.0 sessions are fixed 4008-byte slabs whose rent the
+    // initiator paid in full, so all of it goes back to the initiator.
+    if session_info.data_len() != 8 + Session::space(offer_len, Some(answer.len())) {
+        return Ok(());
+    }
+    let rent = Rent::get()?;
+    let with_answer = rent.minimum_balance(8 + Session::space(offer_len, Some(answer.len())));
+    let without_answer = rent.minimum_balance(8 + Session::space(offer_len, None));
+    let refund = with_answer
+        .saturating_sub(without_answer)
+        .min(session_info.lamports());
+    if refund == 0 {
+        return Ok(());
+    }
+    let session_lamports = session_info
+        .lamports()
+        .checked_sub(refund)
+        .ok_or(ErrorCode::LamportMath)?;
+    let responder_lamports = responder
+        .lamports()
+        .checked_add(refund)
+        .ok_or(ErrorCode::LamportMath)?;
+    // A responder wallet that was emptied after answering no longer exists.
+    // Crediting it less than the rent-exempt minimum would make the runtime
+    // reject the transaction, letting the responder block close and expire.
+    // In that case the initiator keeps the whole balance.
+    if responder_lamports < rent.minimum_balance(responder.data_len()) {
+        return Ok(());
+    }
+    **session_info.try_borrow_mut_lamports()? = session_lamports;
+    **responder.try_borrow_mut_lamports()? = responder_lamports;
     Ok(())
 }
 
@@ -199,6 +254,7 @@ pub struct RegisterAgent<'info> {
         space = 8 + AgentRegistry::size_for_register(&alias, &category, &capabilities),
         seeds = [b"agent", alias.as_bytes()],
         bump,
+        constraint = !alias.is_empty() @ ErrorCode::AliasEmpty,
         constraint = alias.len() <= MAX_ALIAS_LEN @ ErrorCode::AliasTooLong,
         constraint = category.len() <= MAX_CATEGORY_LEN @ ErrorCode::CategoryTooLong,
     )]
@@ -287,11 +343,16 @@ pub struct CloseSession<'info> {
     #[account(
         mut,
         has_one = initiator,
+        has_one = responder,
         close = initiator
     )]
     pub session: Account<'info, Session>,
     #[account(mut)]
     pub initiator: Signer<'info>,
+    /// CHECK: Receives the rent it paid for the answer. Must equal
+    /// `session.responder`; not a signer.
+    #[account(mut)]
+    pub responder: UncheckedAccount<'info>,
 }
 
 #[derive(Accounts)]
@@ -304,6 +365,10 @@ pub struct ExpireSession<'info> {
     /// CHECK: Rent goes back to the initiator recorded on the session.
     #[account(mut, address = session.initiator)]
     pub initiator: UncheckedAccount<'info>,
+    /// CHECK: Receives the rent it paid for the answer. Must equal
+    /// `session.responder`.
+    #[account(mut, address = session.responder)]
+    pub responder: UncheckedAccount<'info>,
 }
 
 #[account]
@@ -396,6 +461,9 @@ pub struct Session {
     pub created_at: i64,
     pub expires_at: i64,
     pub bump: u8,
+    /// Agent registry whose firewall admitted this session. Appended last so
+    /// the `initiator` and `responder` memcmp offsets (8 and 40) do not move.
+    pub responder_registry: Pubkey,
 }
 
 impl Session {
@@ -410,11 +478,11 @@ impl Session {
             None => 1,
             Some(len) => 1 + 4 + len,
         };
-        32 + 32 + 4 + offer_len + answer + 1 + 8 + 8 + 1
+        32 + 32 + 4 + offer_len + answer + 1 + 8 + 8 + 1 + 32
     }
 
     pub const MAX_SIZE: usize =
-        32 + 32 + 4 + Self::MAX_PAYLOAD_LEN + 1 + 4 + Self::MAX_PAYLOAD_LEN + 1 + 8 + 8 + 1;
+        32 + 32 + 4 + Self::MAX_PAYLOAD_LEN + 1 + 4 + Self::MAX_PAYLOAD_LEN + 1 + 8 + 8 + 1 + 32;
 }
 
 #[derive(AnchorSerialize, AnchorDeserialize, Clone, PartialEq, Eq)]
@@ -450,6 +518,13 @@ pub enum ErrorCode {
     CapabilityTooLong,
     #[msg("Accept list is too long to fit in one transaction.")]
     AcceptListTooLong,
+    // New codes go at the end so existing error numbers stay stable.
+    #[msg("Alias must not be empty.")]
+    AliasEmpty,
+    #[msg("Encrypted payload must not be empty.")]
+    PayloadEmpty,
+    #[msg("Lamport arithmetic overflowed.")]
+    LamportMath,
 }
 
 #[cfg(test)]
@@ -497,6 +572,7 @@ mod size_tests {
             created_at: 10,
             expires_at: 20,
             bump: 1,
+            responder_registry: pubkey(3),
         };
         assert_eq!(
             pending.try_to_vec().unwrap().len(),
@@ -513,6 +589,7 @@ mod size_tests {
             created_at: 10,
             expires_at: 20,
             bump: 1,
+            responder_registry: pubkey(3),
         };
         assert_eq!(
             active.try_to_vec().unwrap().len(),

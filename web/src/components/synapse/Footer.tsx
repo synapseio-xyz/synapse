@@ -41,7 +41,7 @@ export function Footer() {
               <span className="text-sm font-semibold tracking-tight text-foreground">Synapse</span>
             </div>
             <p className="mt-4 max-w-xs text-sm text-muted-foreground">
-              No servers. No middlemen. Just agents.
+              Peer-to-peer payloads after a devnet handshake. STUN for NAT, optional TURN, and a relay only for the demo LLM.
             </p>
             <div className="mt-6 inline-flex items-center gap-2 border border-border px-3 py-1.5">
               <span className="status-dot" />

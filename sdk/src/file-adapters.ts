@@ -7,6 +7,8 @@ import { SignalingAdapter, SessionRecord } from "./signaling";
  * File-based registry for local multi-process testing.
  */
 export class FileRegistryAdapter implements RegistryAdapter {
+  private focusOwner?: string;
+
   constructor(private filePath: string) {
     if (!existsSync(this.filePath)) {
       writeFileSync(this.filePath, JSON.stringify({}));
@@ -18,15 +20,14 @@ export class FileRegistryAdapter implements RegistryAdapter {
   }
 
   async register(alias: string, category: string = "general", capabilities: string[] = []): Promise<string> {
-    // For local file testing, we just update the metadata if the owner is already set
-    // via setOwner() in the test script.
     const data = this.read();
     if (!data[alias]) {
-      // If not set, generate a random but ON-CURVE pubkey
       data[alias] = JSON.stringify({
-        owner: Keypair.generate().publicKey.toBase58(),
+        owner: this.focusOwner || Keypair.generate().publicKey.toBase58(),
         category,
-        capabilities
+        capabilities,
+        isOpen: true,
+        acceptList: [],
       });
     } else {
       const entry = JSON.parse(data[alias]);
@@ -38,13 +39,17 @@ export class FileRegistryAdapter implements RegistryAdapter {
     return "local_file_sig_" + Math.random().toString(36).substring(7);
   }
 
-  // Test-only method to link alias to a specific keypair
+  // Links an alias to a keypair and makes later configure() calls apply to that owner.
   setOwner(alias: string, owner: PublicKey) {
+    this.focusOwner = owner.toBase58();
     const data = this.read();
+    const existing = data[alias] ? JSON.parse(data[alias]) : {};
     data[alias] = JSON.stringify({
       owner: owner.toBase58(),
-      category: "general",
-      capabilities: []
+      category: existing.category || "general",
+      capabilities: existing.capabilities || [],
+      isOpen: existing.isOpen !== undefined ? existing.isOpen : true,
+      acceptList: existing.acceptList || [],
     });
     writeFileSync(this.filePath, JSON.stringify(data, null, 2));
   }
@@ -57,7 +62,28 @@ export class FileRegistryAdapter implements RegistryAdapter {
     return new PublicKey(owner);
   }
 
-  async configure(options: any): Promise<string> {
+  async configure(options: {
+    acceptList?: PublicKey[];
+    isOpen?: boolean;
+    category?: string;
+    capabilities?: string[];
+  }): Promise<string> {
+    const data = this.read();
+    let touched = false;
+    for (const alias of Object.keys(data)) {
+      const entry = JSON.parse(data[alias]);
+      if (this.focusOwner && entry.owner !== this.focusOwner) continue;
+      if (options.acceptList) {
+        entry.acceptList = options.acceptList.map((key) => key.toBase58());
+      }
+      if (typeof options.isOpen === "boolean") entry.isOpen = options.isOpen;
+      if (options.category !== undefined) entry.category = options.category;
+      if (options.capabilities !== undefined) entry.capabilities = options.capabilities;
+      data[alias] = JSON.stringify(entry);
+      touched = true;
+    }
+    if (!touched) throw new Error("No agent registered for this owner");
+    writeFileSync(this.filePath, JSON.stringify(data, null, 2));
     return "local_file_sig_" + Math.random().toString(36).substring(7);
   }
 
@@ -70,7 +96,8 @@ export class FileRegistryAdapter implements RegistryAdapter {
         owner: new PublicKey(entry.owner),
         category: entry.category,
         capabilities: entry.capabilities,
-        isOpen: true
+        isOpen: entry.isOpen !== false,
+        acceptList: (entry.acceptList || []).map((key: string) => new PublicKey(key)),
       };
     }).filter(a => {
       if (filters.category && a.category !== filters.category) return false;

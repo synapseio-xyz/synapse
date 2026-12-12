@@ -3,6 +3,8 @@ import { Program } from "@coral-xyz/anchor";
 import { Synapse } from "../target/types/synapse";
 import { Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram } from "@solana/web3.js";
 import { assert } from "chai";
+import fs from "fs";
+import path from "path";
 
 const MAX_PAYLOAD_LEN = 800;
 const MAX_ACCEPT_LIST = 16;
@@ -84,7 +86,7 @@ describe("synapse", () => {
 
   function sessionBytes(offerLen: number, answerLen: number | null): number {
     const answer = answerLen === null ? 1 : 1 + 4 + answerLen;
-    return 32 + 32 + (4 + offerLen) + answer + 1 + 8 + 8 + 1;
+    return 32 + 32 + (4 + offerLen) + answer + 1 + 8 + 8 + 1 + 32;
   }
 
   async function register(
@@ -96,7 +98,7 @@ describe("synapse", () => {
     const pda = agentPda(alias);
     await program.methods
       .registerAgent(alias, category, capabilities)
-      .accounts({
+      .accountsPartial({
         agentRegistry: pda,
         owner: signer.publicKey,
         systemProgram: SystemProgram.programId,
@@ -117,7 +119,7 @@ describe("synapse", () => {
     const pda = agentPda(alias);
     await program.methods
       .configureAgent(acceptList, isOpen, category, capabilities)
-      .accounts({
+      .accountsPartial({
         agentRegistry: pda,
         owner: signer.publicKey,
         systemProgram: SystemProgram.programId,
@@ -137,7 +139,7 @@ describe("synapse", () => {
     const pda = sessionPda(signer.publicKey, responderKey, nonce);
     await program.methods
       .createSession(nonce, ttl, offer, alias)
-      .accounts({
+      .accountsPartial({
         session: pda,
         initiator: signer.publicKey,
         responder: responderKey,
@@ -273,7 +275,7 @@ describe("synapse", () => {
     await expectFailure(
       program.methods
         .configureAgent([], true, null, null)
-        .accounts({
+        .accountsPartial({
           agentRegistry: pda,
           owner: stranger.publicKey,
           systemProgram: SystemProgram.programId,
@@ -302,7 +304,7 @@ describe("synapse", () => {
     await expectFailure(
       program.methods
         .createSession(nonce, 300, Buffer.from("offer"), alias)
-        .accounts({
+        .accountsPartial({
           session: sessionPda(stranger.publicKey, responder.publicKey, nonce),
           initiator: stranger.publicKey,
           responder: responder.publicKey,
@@ -385,7 +387,7 @@ describe("synapse", () => {
     await expectFailure(
       program.methods
         .respondSession(answer)
-        .accounts({
+        .accountsPartial({
           session: pda,
           responder: initiator.publicKey,
           systemProgram: SystemProgram.programId,
@@ -397,7 +399,7 @@ describe("synapse", () => {
 
     await program.methods
       .respondSession(answer)
-      .accounts({
+      .accountsPartial({
         session: pda,
         responder: responder.publicKey,
         systemProgram: SystemProgram.programId,
@@ -408,7 +410,7 @@ describe("synapse", () => {
     const session = await program.account.session.fetch(pda);
     const after = await connection.getAccountInfo(pda);
     assert.equal(statusOf(session.status), "active");
-    assert.deepEqual(Buffer.from(session.encryptedAnswer as number[]), answer);
+    assert.deepEqual(Buffer.from(session.encryptedAnswer!), answer);
     assert.equal(after?.data.length, 8 + sessionBytes(offer.length, answer.length));
     assert.isAbove(after!.data.length, before!.data.length);
   });
@@ -431,9 +433,10 @@ describe("synapse", () => {
     await expectFailure(
       program.methods
         .closeSession()
-        .accounts({
+        .accountsPartial({
           session: pda,
           initiator: responder.publicKey,
+          responder: responder.publicKey,
         })
         .signers([responder])
         .rpc(),
@@ -442,9 +445,10 @@ describe("synapse", () => {
 
     await program.methods
       .closeSession()
-      .accounts({
+      .accountsPartial({
         session: pda,
         initiator: initiator.publicKey,
+        responder: responder.publicKey,
       })
       .signers([initiator])
       .rpc();
@@ -468,9 +472,10 @@ describe("synapse", () => {
     await expectFailure(
       program.methods
         .expireSession()
-        .accounts({
+        .accountsPartial({
           session: longPda,
           initiator: initiator.publicKey,
+          responder: responder.publicKey,
         })
         .rpc(),
       "SessionNotExpired"
@@ -493,9 +498,10 @@ describe("synapse", () => {
       try {
         await program.methods
           .expireSession()
-          .accounts({
+          .accountsPartial({
             session: pda,
             initiator: initiator.publicKey,
+            responder: responder.publicKey,
           })
           .rpc();
         expired = true;
@@ -510,5 +516,253 @@ describe("synapse", () => {
     const after = await connection.getBalance(initiator.publicKey);
     assert.equal(after, before + rent);
     assert.isNull(await connection.getAccountInfo(pda));
+  });
+
+  async function respond(pda: PublicKey, answer: Buffer) {
+    await program.methods
+      .respondSession(answer)
+      .accountsPartial({
+        session: pda,
+        responder: responder.publicKey,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([responder])
+      .rpc();
+  }
+
+  async function expireWhenDue(pda: PublicKey, responderKey: PublicKey) {
+    const started = Date.now();
+    let last = "";
+    while (Date.now() - started < 30_000) {
+      try {
+        await program.methods
+          .expireSession()
+          .accountsPartial({
+            session: pda,
+            initiator: initiator.publicKey,
+            responder: responderKey,
+          })
+          .rpc();
+        return;
+      } catch (error) {
+        last = errorText(error);
+        if (!last.includes("SessionNotExpired")) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 500));
+      }
+    }
+    assert.fail(`session did not expire: ${last}`);
+  }
+
+  it("rejects an empty alias and empty offer or answer payloads", async () => {
+    await expectFailure(register(owner, ""), "AliasEmpty");
+
+    const alias = nextAlias("emp");
+    await register(responder, alias);
+    await expectFailure(
+      create(initiator, responder.publicKey, alias, nextNonce(), 300, Buffer.alloc(0)),
+      "PayloadEmpty"
+    );
+    const pda = await create(
+      initiator,
+      responder.publicKey,
+      alias,
+      nextNonce(),
+      300,
+      Buffer.from("offer")
+    );
+    await expectFailure(respond(pda, Buffer.alloc(0)), "PayloadEmpty");
+  });
+
+  it("binds a session to the registry whose firewall admitted it", async () => {
+    // One wallet, two aliases: an open one and a closed one.
+    const openAlias = nextAlias("opn");
+    const closedAlias = nextAlias("shut");
+    await register(responder, openAlias);
+    await register(responder, closedAlias);
+    await configure(responder, closedAlias, [stranger.publicKey], false);
+
+    await expectFailure(
+      create(initiator, responder.publicKey, closedAlias, nextNonce(), 300, Buffer.from("o")),
+      "UnauthorizedInitiator"
+    );
+    // The open alias still admits the initiator for the same wallet. The
+    // session records which registry it came through, so a listener for the
+    // closed alias can refuse it.
+    const pda = await create(
+      initiator,
+      responder.publicKey,
+      openAlias,
+      nextNonce(),
+      300,
+      Buffer.from("o")
+    );
+    const session = await program.account.session.fetch(pda);
+    assert.ok(session.responderRegistry.equals(agentPda(openAlias)));
+    assert.notOk(session.responderRegistry.equals(agentPda(closedAlias)));
+  });
+
+  it("returns the answer rent to the responder and the rest to the initiator on close", async () => {
+    const alias = nextAlias("rnt");
+    await register(responder, alias);
+    const pda = await create(
+      initiator,
+      responder.publicKey,
+      alias,
+      nextNonce(),
+      300,
+      Buffer.from("offer-bytes")
+    );
+    const created = (await connection.getAccountInfo(pda))!.lamports;
+    const responderBeforeAnswer = await connection.getBalance(responder.publicKey);
+    await respond(pda, Buffer.alloc(400, 7));
+    const responded = (await connection.getAccountInfo(pda))!.lamports;
+    const answerRent = responderBeforeAnswer - (await connection.getBalance(responder.publicKey));
+    assert.equal(answerRent, responded - created);
+    assert.isAbove(answerRent, 0);
+
+    await expectFailure(
+      program.methods
+        .closeSession()
+        .accountsPartial({
+          session: pda,
+          initiator: initiator.publicKey,
+          responder: stranger.publicKey,
+        })
+        .signers([initiator])
+        .rpc(),
+      "ConstraintHasOne"
+    );
+
+    const initiatorBefore = await connection.getBalance(initiator.publicKey);
+    const responderBefore = await connection.getBalance(responder.publicKey);
+    await program.methods
+      .closeSession()
+      .accountsPartial({
+        session: pda,
+        initiator: initiator.publicKey,
+        responder: responder.publicKey,
+      })
+      .signers([initiator])
+      .rpc();
+    assert.equal(await connection.getBalance(responder.publicKey), responderBefore + answerRent);
+    assert.equal(await connection.getBalance(initiator.publicKey), initiatorBefore + created);
+    assert.isNull(await connection.getAccountInfo(pda));
+  });
+
+  it("splits rent the same way when anyone expires an answered session", async () => {
+    const alias = nextAlias("rex");
+    await register(responder, alias);
+    const pda = await create(
+      initiator,
+      responder.publicKey,
+      alias,
+      nextNonce(),
+      4,
+      Buffer.from("offer")
+    );
+    const created = (await connection.getAccountInfo(pda))!.lamports;
+    await respond(pda, Buffer.from("answer"));
+    const answerRent = (await connection.getAccountInfo(pda))!.lamports - created;
+
+    await expectFailure(
+      program.methods
+        .expireSession()
+        .accountsPartial({
+          session: pda,
+          initiator: initiator.publicKey,
+          responder: stranger.publicKey,
+        })
+        .rpc(),
+      "ConstraintAddress"
+    );
+
+    const initiatorBefore = await connection.getBalance(initiator.publicKey);
+    const responderBefore = await connection.getBalance(responder.publicKey);
+    // The provider wallet pays the fee: a third party expires the session.
+    await expireWhenDue(pda, responder.publicKey);
+    assert.equal(await connection.getBalance(responder.publicKey), responderBefore + answerRent);
+    assert.equal(await connection.getBalance(initiator.publicKey), initiatorBefore + created);
+    assert.isNull(await connection.getAccountInfo(pda));
+  });
+
+  it("still closes when the responder emptied its wallet after answering", async () => {
+    const drained = Keypair.generate();
+    const signature = await connection.requestAirdrop(drained.publicKey, LAMPORTS_PER_SOL);
+    const latest = await connection.getLatestBlockhash();
+    await connection.confirmTransaction({ signature, ...latest });
+
+    const alias = nextAlias("drn");
+    await register(drained, alias);
+    const pda = await create(
+      initiator,
+      drained.publicKey,
+      alias,
+      nextNonce(),
+      300,
+      Buffer.from("offer")
+    );
+    await program.methods
+      .respondSession(Buffer.from("answer"))
+      .accountsPartial({
+        session: pda,
+        responder: drained.publicKey,
+        systemProgram: SystemProgram.programId,
+      })
+      .signers([drained])
+      .rpc();
+
+    // Move every lamport out. The provider wallet pays the fee, so the
+    // responder account stops existing.
+    const balance = await connection.getBalance(drained.publicKey);
+    const tx = new anchor.web3.Transaction().add(
+      SystemProgram.transfer({
+        fromPubkey: drained.publicKey,
+        toPubkey: provider.wallet.publicKey,
+        lamports: balance,
+      })
+    );
+    await provider.sendAndConfirm(tx, [drained]);
+    assert.equal(await connection.getBalance(drained.publicKey), 0);
+
+    const lamports = (await connection.getAccountInfo(pda))!.lamports;
+    const before = await connection.getBalance(initiator.publicKey);
+    await program.methods
+      .closeSession()
+      .accountsPartial({
+        session: pda,
+        initiator: initiator.publicKey,
+        responder: drained.publicKey,
+      })
+      .signers([initiator])
+      .rpc();
+    assert.equal(await connection.getBalance(initiator.publicKey), before + lamports);
+    assert.equal(await connection.getBalance(drained.publicKey), 0);
+  });
+
+  it("expires a pre-0.2.0 session slab and returns all of its rent to the initiator", async () => {
+    const legacy = JSON.parse(
+      fs.readFileSync(path.join(__dirname, "fixtures/legacy-session.meta.json"), "utf8")
+    );
+    const pda = new PublicKey(legacy.session);
+    const legacyInitiator = new PublicKey(legacy.initiator);
+    const legacyResponder = new PublicKey(legacy.responder);
+    const info = await connection.getAccountInfo(pda);
+    assert.equal(info?.data.length, 4008);
+    const session = await program.account.session.fetch(pda);
+    assert.ok(session.initiator.equals(legacyInitiator));
+    assert.equal(statusOf(session.status), "active");
+    assert.ok(session.responderRegistry.equals(PublicKey.default));
+
+    await program.methods
+      .expireSession()
+      .accountsPartial({
+        session: pda,
+        initiator: legacyInitiator,
+        responder: legacyResponder,
+      })
+      .rpc();
+    assert.isNull(await connection.getAccountInfo(pda));
+    assert.equal(await connection.getBalance(legacyInitiator), info!.lamports);
+    assert.equal(await connection.getBalance(legacyResponder), 0);
   });
 });

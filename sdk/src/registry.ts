@@ -8,8 +8,9 @@ export interface RegistryAdapter {
   register(alias: string, category: string, capabilities: string[]): Promise<string | void>;
   resolve(alias: string): Promise<PublicKey>;
   configure(options: {
-    acceptList: PublicKey[];
-    isOpen: boolean;
+    /** Omit to keep the account's current firewall. */
+    acceptList?: PublicKey[];
+    isOpen?: boolean;
     category?: string;
     capabilities?: string[];
   }): Promise<string>;
@@ -51,8 +52,8 @@ export class SolanaRegistryAdapter implements RegistryAdapter {
   }
 
   async configure(options: {
-    acceptList: PublicKey[];
-    isOpen: boolean;
+    acceptList?: PublicKey[];
+    isOpen?: boolean;
     category?: string;
     capabilities?: string[];
   }): Promise<string> {
@@ -61,11 +62,14 @@ export class SolanaRegistryAdapter implements RegistryAdapter {
     const alias = await this.resolveAliasByPubkey(this.program.provider.publicKey as PublicKey);
     if (!alias) throw new Error("No agent registered for this owner");
     const pda = await this.getPDA(alias);
-    
+    const current = await (this.program.account as any).agentRegistry.fetch(pda);
+    const acceptList = options.acceptList ?? current.acceptList;
+    const isOpen = options.isOpen ?? current.isOpen;
+
     return await (this.program.methods as any)
       .configureAgent(
-        options.acceptList,
-        options.isOpen,
+        acceptList,
+        isOpen,
         options.category || null,
         options.capabilities || null
       )
@@ -94,6 +98,7 @@ export class SolanaRegistryAdapter implements RegistryAdapter {
         category: a.account.category,
         capabilities: a.account.capabilities,
         isOpen: a.account.isOpen,
+        acceptList: a.account.acceptList,
       }))
       .filter((a: any) => {
         if (filters.category && a.category !== filters.category) return false;

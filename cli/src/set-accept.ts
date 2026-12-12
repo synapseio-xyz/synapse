@@ -1,12 +1,11 @@
+import type { Program } from "@coral-xyz/anchor";
 import { Keypair, Connection, PublicKey } from "@solana/web3.js";
 import * as fs from "fs";
 import { resolveKeypair } from "./utils";
-import { Program, AnchorProvider, Wallet } from "@coral-xyz/anchor";
-import { IDL } from "@synapse-io/sdk";
-import { devnetTxUrl, printKv, printList } from "./cli-ui";
+import { printKv, printList } from "./cli-ui";
 import { selectWallet, promptInput } from "./cli-interactive";
+import { cliConnection, cliProgram, explorerTxUrl } from "./network";
 
-const RPC_URL = "https://api.devnet.solana.com";
 
 export async function setAccept(aliases: string[], options: { profile?: string, file?: string, open: boolean }) {
   let identity;
@@ -19,9 +18,8 @@ export async function setAccept(aliases: string[], options: { profile?: string, 
     identity = resolveKeypair({ profile: options.profile, file: options.file });
   }
 
-  const connection = new Connection(RPC_URL, "confirmed");
-  const provider = new AnchorProvider(connection, new Wallet(identity.keypair), { commitment: "confirmed" });
-  const program = new Program(IDL as any, provider);
+  const connection = cliConnection();
+  const program = cliProgram(identity.keypair, connection);
 
   const finalAliases = [...aliases];
   if (finalAliases.length === 0 && !options.open && process.stdin.isTTY) {
@@ -72,7 +70,7 @@ export async function setAccept(aliases: string[], options: { profile?: string, 
     ["Open Mode", options.open ? "ON (Accept all)" : "OFF (Restricted)"],
     ["Authorized Keys", `${pubkeys.length}`],
     ["Signature", signature],
-    ["Explorer", devnetTxUrl(signature)],
+    ["Explorer", explorerTxUrl(signature)],
   ]);
   
   if (finalAliases.length > 0) {
@@ -82,7 +80,8 @@ export async function setAccept(aliases: string[], options: { profile?: string, 
 
 async function getAlias(program: Program<any>, owner: PublicKey): Promise<string> {
   const accounts = await (program.account as any).agentRegistry.all([
-    { memcmp: { offset: 8 + 4 + 32, bytes: owner.toBase58() } }
+    // AgentRegistry.owner sits right after the 8-byte discriminator.
+    { memcmp: { offset: 8, bytes: owner.toBase58() } }
   ]);
   if (accounts.length === 0) throw new Error("This profile is not registered on-chain yet.");
   return accounts[0].account.alias;

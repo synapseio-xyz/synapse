@@ -44,6 +44,8 @@ Two devnet keypairs used to be committed (`ZtLFmVzQWYCDUvdjVXgF8QYjTJFE81GqTyvQ8
 
 The devnet upgrade authority is `29KB4eUpA8VZ3qYbFya4Aem77vHP3UkpNCRZWXD7Cufi`. It is not in the repo. Do not deploy.
 
+Never change `declare_id!` on `main` and never set a mainnet program id in code; the mainnet build uses a release branch (`docs/MAINNET.md`).
+
 ## Program rules already enforced
 
 - `create_session` stores `responder_registry.owner`. A passed-in responder pubkey that differs is `ResponderMismatch`.
@@ -54,11 +56,12 @@ The devnet upgrade authority is `29KB4eUpA8VZ3qYbFya4Aem77vHP3UkpNCRZWXD7Cufi`. 
 
 ## Honest limits
 
-- Devnet only. The SDK throws on any other network name.
-- WebRTC ICE is STUN (`stun:stun.l.google.com:19302`) with no TURN.
+- Devnet is the default cluster. `localnet` and a custom `rpc` are supported. Mainnet is an explicit opt-in (`network: "mainnet-beta"` / `--network mainnet-beta`) that needs a private https RPC and a program id; env vars cannot select it. There is no mainnet deployment, and nothing here deploys. See `docs/MAINNET.md`.
+- WebRTC ICE defaults to STUN (`stun:stun.l.google.com:19302`). TURN is optional via `iceServers` or `SYNAPSE_TURN_URL`.
+- A Chrome data-channel offer with a host candidate and a STUN srflx candidate sealed to 549 bytes, and the answer to 498, both under the 800-byte program cap. Do not raise that cap unless a new measurement exceeds it.
 - Demo "trades" are LLM chat about a fictional SYN ticket. No token is swapped.
-- Handshake ciphertexts have to fit in one transaction (800 bytes). That is smaller than many raw WebRTC SDPs; the SDK deflates before encrypting, and a larger offer still fails on chain.
-- `wrtc` is optional and is required only for Node WebRTC.
+- Handshake ciphertexts have to fit in one transaction (800 bytes). The SDK deflates the SDP before sealing it. The measured Chrome offer and answer fit. A payload that still exceeds 800 bytes fails before it is sent.
+- `wrtc` or `@roamhq/wrtc` is optional and is required only for Node WebRTC.
 
 ## Layout
 

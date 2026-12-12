@@ -16,8 +16,12 @@ jobs:
           cache: npm
       - name: Install without legacy peer dependency overrides
         run: npm install
+      - name: SDK IDL copy matches program/idl
+        run: program/scripts/idl.sh copies
       - name: Build
         run: npm run build
+      - name: SDK tests
+        run: npm test
 
   program:
     name: Anchor build and localnet tests
@@ -41,15 +45,28 @@ jobs:
           chmod +x "$HOME/.cargo/bin/anchor"
           echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
           anchor --version
-      - name: Install program tests
-        run: npm install --prefix program
+      - name: Install workspace and program tests
+        run: |
+          npm install
+          npm install --prefix program
       - name: Localnet provider wallet
         run: solana-keygen new --no-bip39-passphrase --force -o dev-wallet.json
-      - name: Build, confirm IDL sync, test on localnet
+      - name: Rust unit tests (account size math)
+        working-directory: program
+        run: cargo test --lib
+      - name: Build the program
         working-directory: program
         run: |
           anchor build
           grep -q 'declare_id!("eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG")' programs/synapse/src/lib.rs
-          cmp target/idl/synapse.json ../sdk/src/idl.json
-          cmp target/types/synapse.ts ../sdk/src/synapse.ts
-          anchor test --skip-build
+      - name: IDL freeze (generated IDL and types must match program/idl and sdk/src)
+        working-directory: program
+        run: scripts/idl.sh check
+      - name: Program tests on localnet
+        working-directory: program
+        run: anchor test --skip-build
+      # program/ is outside the npm workspace, so run the SDK suite from the root.
+      - name: SDK tests and localnet handshake
+        run: npm test
+      - name: Two-process demo rehearsal on localnet (real WebRTC between two agents)
+        run: npm run demo:two-machine

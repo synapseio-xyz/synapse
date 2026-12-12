@@ -1,12 +1,11 @@
 import { Connection, Keypair, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import * as fs from "fs";
 import { resolveKeypair } from "./utils";
-import { Registry, IDL } from "@synapse-io/sdk";
-import { AnchorProvider, Wallet, Program } from "@coral-xyz/anchor";
+import { Registry } from "@synapse-io/sdk";
 import { parseOutputMode, printJson, printKv, printNext } from "./cli-ui";
 import { selectWallet } from "./cli-interactive";
+import { cliConnection, cliProgram, networkLabel } from "./network";
 
-const RPC_URL = "https://api.devnet.solana.com";
 
 export async function whoami(options: { profile?: string; file?: string; json?: boolean }) {
   const output = parseOutputMode(options.json);
@@ -21,9 +20,8 @@ export async function whoami(options: { profile?: string; file?: string; json?: 
     identity = resolveKeypair({ profile: options.profile, file: options.file });
   }
 
-  const connection = new Connection(RPC_URL, "confirmed");
-  const provider = new AnchorProvider(connection, new Wallet(identity.keypair), { commitment: "confirmed" });
-  const program = new Program(IDL as any, provider);
+  const connection = cliConnection();
+  const program = cliProgram(identity.keypair, connection);
   const registry = new Registry(program);
 
   let alias: string | null = null;
@@ -37,7 +35,7 @@ export async function whoami(options: { profile?: string; file?: string; json?: 
   if (output === "json") {
     printJson({
       ok: true,
-      network: "devnet",
+      network: networkLabel(),
       identity: identity.label,
       publicKey: identity.keypair.publicKey.toBase58(),
       alias,
@@ -45,7 +43,7 @@ export async function whoami(options: { profile?: string; file?: string; json?: 
     return;
   }
 
-  const connectionBalance = new Connection("https://api.devnet.solana.com", "confirmed");
+  const connectionBalance = cliConnection();
   let balance: number | null = null;
   try {
     const lamports = await connectionBalance.getBalance(identity.keypair.publicKey);
