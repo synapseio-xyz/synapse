@@ -1,13 +1,15 @@
-import zlib from "zlib";
 import { Keypair, PublicKey, Connection } from "@solana/web3.js";
-import { Program, AnchorProvider, Wallet, BN } from "@coral-xyz/anchor";
+import { Program, AnchorProvider, Wallet } from "@coral-xyz/anchor";
 import bs58 from "bs58";
 import { Channel } from "./channel";
-import { decrypt, ed25519SecretToCurve25519, ed25519ToCurve25519, encrypt } from "./crypto";
+import { resolveCluster, SynapseCluster } from "./cluster";
+import { IceServer, resolveIceServers } from "./ice";
+import { openConnectionData, sealConnectionData } from "./payload";
 import { RegistryAdapter, SolanaRegistryAdapter } from "./registry";
-import { SessionRecord, SignalingAdapter, SolanaSignalingAdapter } from "./signaling";
-import { ManagedSession, SessionManager } from "./session-manager";
-import { completeConnection, ConnectionData, createAnswer, createOffer } from "./webrtc";
+import { SignalingAdapter, SolanaSignalingAdapter } from "./signaling";
+import { SessionManager } from "./session-manager";
+import { isSessionExpired } from "./time";
+import { completeConnection, createAnswer, createOffer } from "./webrtc";
 import IDL from "./idl.json";
 
 import { ConnectionTimeoutError, ConnectionRejectedError } from "./errors";
@@ -23,16 +25,23 @@ interface SynapseOptions {
    * - JSON array string of 64 bytes (as written by `synapse init` profile files)
    */
   secretKey?: string;
+  /**
+   * Opt in to a generated key that is not saved. Without `keypair`,
+   * `secretKey`, or `ephemeral: true`, construction throws.
+   */
+  ephemeral?: boolean;
   registry?: RegistryAdapter;
   signaling?: SignalingAdapter;
   maxConcurrent?: number;
   accept?: string[];
   /**
-   * Network selection.
-   *
-   * Synapse is devnet-only in this repo (per `AGENTS.md`).
+   * `devnet` (default) or `localnet`. Mainnet is rejected.
+   * Pass `rpc` for a custom endpoint. This does not enable mainnet.
    */
-  network?: "devnet";
+  network?: SynapseCluster;
+  rpc?: string;
+  /** Overrides STUN/TURN. See `resolveIceServers` for env configuration. */
+  iceServers?: IceServer[];
   onTransaction?: (signature: string, description: string) => void;
 }
 
@@ -49,27 +58,23 @@ export class Synapse {
   private onTransaction?: (signature: string, description: string) => void;
   private acceptList: string[] = [];
   private isOpen: boolean = true;
+  private readonly iceServers: IceServer[];
 
   constructor(options: SynapseOptions) {
     this.profile = options.profile;
-    
-    if (options.keypair) {
-      this.keypair = options.keypair;
-    } else if (options.secretKey) {
-      this.keypair = Keypair.fromSecretKey(parseSecretKey(options.secretKey));
-    } else {
-      this.keypair = Keypair.generate();
-    }
+    this.keypair = resolveIdentity(options);
+    this.iceServers = resolveIceServers(options.iceServers);
 
     // Default to Solana if no adapters provided
     if (!options.registry || !options.signaling) {
-      const network = options.network || "devnet";
-      if (network !== "devnet") {
-        throw new Error(`[SDK] Unsupported network '${network}'. This repository is devnet-only.`);
-      }
-      const rpc = "https://api.devnet.solana.com";
+      const { cluster, rpc } = resolveCluster({ network: options.network, rpc: options.rpc });
       const connection = new Connection(rpc, "confirmed");
-      const provider = new AnchorProvider(connection, new Wallet(this.keypair), { commitment: "confirmed" });
+      const provider = new AnchorProvider(connection, new Wallet(this.keypair), {
+        commitment: "confirmed",
+        // Agave local validators reject this client's preflight with empty logs
+        // even when the transaction itself succeeds.
+        skipPreflight: cluster === "localnet",
+      });
       const program = new Program(IDL as any, provider);
       this.registry = options.registry || new SolanaRegistryAdapter(program);
       this.signaling = options.signaling || new SolanaSignalingAdapter(program);
@@ -87,7 +92,7 @@ export class Synapse {
       isQueuedSessionExpired: async (queued) => {
         const record = await this.signaling.getSession(queued.sessionPDA);
         if (!record) return true;
-        return Date.now() > record.expiresAt;
+        return isSessionExpired(record.expiresAt);
       },
     });
 
@@ -140,10 +145,9 @@ export class Synapse {
   }
 
   async publish(metadata: { category?: string, capabilities?: string[] }): Promise<void> {
-    // Re-use configure to update metadata
+    // Category and capabilities only. Omitting the firewall keeps the current
+    // accept list and isOpen flag on chain.
     const signature = await this.registry.configure({
-      acceptList: [], // Will be handled by the adapter to keep current
-      isOpen: true,
       ...metadata
     });
     if (this.onTransaction) {
@@ -212,8 +216,8 @@ export class Synapse {
       responderAlias = match.alias;
     }
 
-    const offer = await createOffer();
-    const encryptedOffer = encryptConnectionData(offer.data, this.keypair, responder);
+    const offer = await createOffer(this.iceServers);
+    const encryptedOffer = sealConnectionData(offer.data, this.keypair, responder);
 
     try {
       const { record, signature } = await this.signaling.createSession(
@@ -228,7 +232,7 @@ export class Synapse {
       }
 
       const encryptedAnswer = await this.signaling.waitForAnswer(record.sessionPDA, 30000);
-      const answer = decryptConnectionData(encryptedAnswer, this.keypair, responder);
+      const answer = openConnectionData(encryptedAnswer, this.keypair, responder);
       const peer = await completeConnection(offer.peer, answer);
       const channel = new Channel(peer);
       channel.sessionPDA = record.sessionPDA.toBase58();
@@ -268,9 +272,9 @@ export class Synapse {
     }
 
     const initiator = record.initiator;
-    const offerData = decryptConnectionData(record.encryptedOffer, this.keypair, initiator);
-    const answer = await createAnswer(offerData);
-    const encryptedAnswer = encryptConnectionData(answer.data, this.keypair, initiator);
+    const offerData = openConnectionData(record.encryptedOffer, this.keypair, initiator);
+    const answer = await createAnswer(offerData, this.iceServers);
+    const encryptedAnswer = sealConnectionData(answer.data, this.keypair, initiator);
     
     const signature = await this.signaling.respondToSession(record.sessionPDA, encryptedAnswer);
     if (this.onTransaction) {
@@ -288,20 +292,18 @@ export class Synapse {
   }
 }
 
-function encryptConnectionData(data: ConnectionData, sender: Keypair, recipient: PublicKey): Uint8Array {
-  const senderCurveSecret = ed25519SecretToCurve25519(sender.secretKey.slice(0, 32));
-  const recipientCurvePublic = ed25519ToCurve25519(recipient.toBytes());
-  const payloadStr = JSON.stringify(data);
-  const compressed = zlib.deflateSync(Buffer.from(payloadStr));
-  return encrypt(compressed, senderCurveSecret, recipientCurvePublic);
-}
-
-function decryptConnectionData(encrypted: Uint8Array, recipient: Keypair, sender: PublicKey): ConnectionData {
-  const recipientCurveSecret = ed25519SecretToCurve25519(recipient.secretKey.slice(0, 32));
-  const senderCurvePublic = ed25519ToCurve25519(sender.toBytes());
-  const decrypted = decrypt(encrypted, recipientCurveSecret, senderCurvePublic);
-  const decompressed = zlib.inflateSync(Buffer.from(decrypted));
-  return JSON.parse(decompressed.toString("utf-8")) as ConnectionData;
+function resolveIdentity(options: SynapseOptions): Keypair {
+  if (options.keypair) return options.keypair;
+  if (options.secretKey) return Keypair.fromSecretKey(parseSecretKey(options.secretKey));
+  if (options.ephemeral) {
+    console.warn(
+      "[SDK] Generating an ephemeral keypair for this process. It is not saved. Pass keypair or secretKey for a stable identity."
+    );
+    return Keypair.generate();
+  }
+  throw new Error(
+    "[SDK] Pass keypair or secretKey. Set ephemeral: true only when a throwaway identity is intentional."
+  );
 }
 
 function parseSecretKey(secretKey: string): Uint8Array {
@@ -327,7 +329,12 @@ function parseSecretKey(secretKey: string): Uint8Array {
 export { Channel } from "./channel";
 export { generateKeypair, loadKeypair, saveKeypair } from "./keypair";
 export { RegistryAdapter, SolanaRegistryAdapter, Registry } from "./registry";
-export { SolanaSignalingAdapter, SessionRecord } from "./signaling";
+export { SolanaSignalingAdapter, InMemorySignalingAdapter, SessionRecord } from "./signaling";
+export { FileRegistryAdapter, FileSignalingAdapter } from "./file-adapters";
+export { resolveCluster, SynapseCluster } from "./cluster";
+export { resolveIceServers, IceServer } from "./ice";
+export { sealConnectionData, openConnectionData, MAX_ENCRYPTED_SESSION_BYTES } from "./payload";
+export { chainUnixSecondsToMs, isSessionExpired } from "./time";
 export { ConnectionTimeoutError, ConnectionRejectedError, AgentNotFoundError, AliasTakenError } from "./errors";
 export { SessionManager, ManagedSession } from "./session-manager";
 export { completeConnection, createAnswer, createOffer } from "./webrtc";

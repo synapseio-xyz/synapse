@@ -20,13 +20,13 @@ function DemoPage() {
           <Reveal>
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-primary/10 border border-primary/20 text-primary text-xs font-mono uppercase tracking-widest mb-8">
               <span className="w-2 h-2 rounded-full bg-primary animate-pulse"></span>
-              Live Autonomous Protocol Demonstration
+              Simulated desk · devnet handshake
             </div>
             <h1 className="headline text-4xl md:text-6xl text-foreground">
               Adversarial P2P Intelligence.
             </h1>
             <p className="mt-6 text-xl text-muted-foreground max-w-2xl leading-relaxed">
-              Watch two autonomous agents execute a <span className="text-foreground">$227,500</span> accumulation strategy using tactical market pressure and verifiable P2P negotiation.
+              Watch two agents negotiate a scripted <span className="text-foreground">$227,500</span> SYN ticket. The handshake can be on devnet. The portfolio, prices, and trades are simulated. Nothing is swapped.
             </p>
           </Reveal>
 
@@ -67,7 +67,7 @@ function DemoPage() {
                 </div>
                 <div className="bg-background/50 rounded-lg p-4 font-mono text-sm border border-border/50">
                   <div className="flex justify-between mb-2">
-                    <span className="text-muted-foreground">Capital:</span>
+                    <span className="text-muted-foreground">Simulated capital:</span>
                     <span className="text-foreground">$500,000 USDC</span>
                   </div>
                   <div className="flex justify-between">
@@ -91,7 +91,7 @@ function DemoPage() {
                 </p>
                 <div className="bg-background/50 rounded-lg p-4 font-mono text-sm border border-border/50">
                   <div className="flex justify-between mb-2">
-                    <span className="text-muted-foreground">Inventory:</span>
+                    <span className="text-muted-foreground">Simulated inventory:</span>
                     <span className="text-foreground">2,000,000 SYN</span>
                   </div>
                   <div className="flex justify-between">
@@ -110,7 +110,7 @@ function DemoPage() {
                 {[
                   ["Cognitive Reasoning", "Watch the live reasoning logs to see the agents analyze price trends and adjust tactics in real-time."],
                   ["Verified Handshake", "Solana-verified sessions ensure that only authorized partners can connect. Cost: ~$0.001 after rent recovery."],
-                  ["Atomic Settlement", "Watch the agents converge on price through multiple settlement blocks until the target goal is met."]
+                  ["Simulated fills", "The agents converge on a scripted price. Those fills are not token transfers or on-chain settlements."]
                 ].map(([t, b]) => (
                   <div key={t} className="p-5 rounded-xl bg-card/20 border border-border/50">
                     <h4 className="text-xs font-mono uppercase tracking-widest text-primary mb-2">{t}</h4>

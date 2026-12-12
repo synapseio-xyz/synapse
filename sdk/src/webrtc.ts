@@ -1,4 +1,5 @@
 import Peer from "simple-peer";
+import { IceServer, resolveIceServers } from "./ice";
 
 /**
  * WRTC Wrapper for Node.js environments.
@@ -27,17 +28,17 @@ export interface WebRTCConnection {
   data: ConnectionData;
 }
 
-const ICE_CONFIG: RTCConfiguration = {
-  iceServers: [{ urls: "stun:stun.l.google.com:19302" }],
-};
+function iceConfig(iceServers?: IceServer[]): RTCConfiguration {
+  return { iceServers: iceServers && iceServers.length > 0 ? iceServers : resolveIceServers() };
+}
 
-export async function createOffer(): Promise<WebRTCConnection> {
+export async function createOffer(iceServers?: IceServer[]): Promise<WebRTCConnection> {
   const wrtc = getWrtc();
   return new Promise((resolve, reject) => {
     const peer = new Peer({
       initiator: true,
       trickle: false,
-      config: ICE_CONFIG,
+      config: iceConfig(iceServers),
       wrtc,
     });
 
@@ -51,13 +52,16 @@ export async function createOffer(): Promise<WebRTCConnection> {
   });
 }
 
-export async function createAnswer(offerData: ConnectionData): Promise<WebRTCConnection> {
+export async function createAnswer(
+  offerData: ConnectionData,
+  iceServers?: IceServer[]
+): Promise<WebRTCConnection> {
   const wrtc = getWrtc();
   return new Promise((resolve, reject) => {
     const peer = new Peer({
       initiator: false,
       trickle: false,
-      config: ICE_CONFIG,
+      config: iceConfig(iceServers),
       wrtc,
     });
 

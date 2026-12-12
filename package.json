@@ -12,6 +12,7 @@
     "build-sdk": "npm run build -w sdk",
     "type-check": "npx tsc --noEmit",
     "build": "npm run build -w sdk && npm run build -w cli && npm run build -w demo && npm run build -w web",
+    "test": "npm test -w sdk",
     "agent-a": "npm run agent-a -w demo",
     "agent-b": "npm run agent-b -w demo",
     "demo:local": "npx ts-node --transpile-only demo/start.ts",

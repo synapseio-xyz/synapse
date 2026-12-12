@@ -86,7 +86,7 @@ anchor test
 
 - **Devnet only.** The SDK rejects any network other than devnet. There is no mainnet deployment.
 - **STUN only.** WebRTC uses `stun:stun.l.google.com:19302`. There is no TURN server, so peers behind symmetric NAT often cannot connect.
-- **Session payload.** Each encrypted offer and each encrypted answer is capped at 800 bytes, which is what still fits in one transaction. Larger WebRTC blobs need a later design.
+- **Session payload.** Each encrypted offer and each encrypted answer is capped at 800 bytes. A real Chrome data-channel offer (host candidate plus a STUN srflx candidate) sealed to 549 bytes after deflate and nacl.box; the answer sealed to 498. The cap stays at 800.
 - **Session lifetime.** `created_at` and `expires_at` come from the cluster clock. TTL is 1 to 300 seconds, chosen by the client and capped by the program.
 - **Accept list.** At most 16 pubkeys, replaced in one `configure_agent` instruction. Capabilities are at most 8 strings of 32 bytes. A 100-pubkey list cannot fit in a Solana transaction.
 - **Simulated trades.** The demo negotiates an OTC ticket with an LLM and records it in the UI. It does not swap tokens.
