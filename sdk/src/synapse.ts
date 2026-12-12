@@ -32,6 +32,7 @@ export type Synapse = {
         },
         {
           "name": "initiator",
+          "writable": true,
           "signer": true,
           "relations": [
             "session"
@@ -59,10 +60,15 @@ export type Synapse = {
         },
         {
           "name": "owner",
+          "writable": true,
           "signer": true,
           "relations": [
             "agentRegistry"
           ]
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": [
@@ -132,7 +138,7 @@ export type Synapse = {
               },
               {
                 "kind": "arg",
-                "path": "timestamp"
+                "path": "nonce"
               }
             ]
           }
@@ -143,7 +149,10 @@ export type Synapse = {
           "signer": true
         },
         {
-          "name": "responder"
+          "name": "responder",
+          "docs": [
+            "that wallet signs `respond_session`."
+          ]
         },
         {
           "name": "responderRegistry",
@@ -173,8 +182,12 @@ export type Synapse = {
       ],
       "args": [
         {
-          "name": "timestamp",
+          "name": "nonce",
           "type": "u64"
+        },
+        {
+          "name": "ttlSeconds",
+          "type": "u32"
         },
         {
           "name": "encryptedOffer",
@@ -291,10 +304,15 @@ export type Synapse = {
         },
         {
           "name": "responder",
+          "writable": true,
           "signer": true,
           "relations": [
             "session"
           ]
+        },
+        {
+          "name": "systemProgram",
+          "address": "11111111111111111111111111111111"
         }
       ],
       "args": [
@@ -337,12 +355,12 @@ export type Synapse = {
     {
       "code": 6000,
       "name": "aliasTooLong",
-      "msg": "Alias is too long. Maximum 32 characters."
+      "msg": "Alias is too long. Maximum 32 bytes."
     },
     {
       "code": 6001,
       "name": "categoryTooLong",
-      "msg": "Category is too long. Maximum 32 characters."
+      "msg": "Category is too long. Maximum 32 bytes."
     },
     {
       "code": 6002,
@@ -363,6 +381,36 @@ export type Synapse = {
       "code": 6005,
       "name": "unauthorizedInitiator",
       "msg": "Initiator is not authorized to connect to this agent."
+    },
+    {
+      "code": 6006,
+      "name": "responderMismatch",
+      "msg": "Responder account does not own the responder agent registry."
+    },
+    {
+      "code": 6007,
+      "name": "invalidSessionTtl",
+      "msg": "Session TTL must be between 1 and 300 seconds."
+    },
+    {
+      "code": 6008,
+      "name": "payloadTooLarge",
+      "msg": "Encrypted payload is too large to store in one session account."
+    },
+    {
+      "code": 6009,
+      "name": "tooManyCapabilities",
+      "msg": "Too many capabilities."
+    },
+    {
+      "code": 6010,
+      "name": "capabilityTooLong",
+      "msg": "A capability string is too long. Maximum 32 bytes."
+    },
+    {
+      "code": 6011,
+      "name": "acceptListTooLong",
+      "msg": "Accept list is too long to fit in one transaction."
     }
   ],
   "types": [

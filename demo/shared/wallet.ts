@@ -2,69 +2,100 @@ import { Keypair, Connection, LAMPORTS_PER_SOL } from "@solana/web3.js";
 import * as fs from "fs";
 import * as path from "path";
 
+const DEVNET_RPC = process.env.SYNAPSE_RPC_URL || "https://api.devnet.solana.com";
+
 /**
- * Loads a wallet from the current directory or package directory.
- * If not found, generates a new one and requests an airdrop on devnet.
+ * Loads a demo identity without ever reading a keypair shipped in the package.
+ *
+ * Resolution order:
+ * 1. `SYNAPSE_WALLET_A` / `SYNAPSE_WALLET_B` (or `SYNAPSE_WALLET_PATH` for any
+ *    other name). The value is either a path to a Solana keypair JSON file or
+ *    the JSON array itself.
+ * 2. An untracked file under `SYNAPSE_WALLET_DIR` (default `<cwd>/.keys`).
+ * 3. Generate a new keypair, write it to that untracked path, and request a
+ *    devnet airdrop when the balance is low.
+ *
+ * Previously committed devnet keypairs were removed from the repo. Do not
+ * restore them. Git history still contains the secrets; sweep those addresses
+ * and treat them as public.
  */
 export async function loadOrCreateWallet(name: string): Promise<Keypair> {
-  const filename = `${name}.json`;
-  
-  // 1. Try to find the wallet in the Current Working Directory (user's project)
-  let walletPath = path.resolve(process.cwd(), filename);
-  
-  // 2. If not in CWD, check if we have a pre-funded default in the package
-  if (!fs.existsSync(walletPath)) {
-    // Note: in dist/shared/wallet.js, we go up twice to reach the package root
-    const pkgPath = path.resolve(__dirname, "../../", filename);
-    if (fs.existsSync(pkgPath)) {
-      console.log(`[Synapse] Inheriting pre-funded identity from package: ${filename}`);
-      try {
-        fs.copyFileSync(pkgPath, walletPath);
-      } catch (err) {
-        // If CWD is read-only, we'll just use the pkgPath directly for this session
-        walletPath = pkgPath;
-      }
-    }
+  const fromEnv = readEnvWallet(name);
+  if (fromEnv) {
+    console.log(`[Synapse] Loading identity ${name} from the environment`);
+    await ensureDevnetFuel(fromEnv);
+    return fromEnv;
   }
 
+  const walletPath = localWalletPath(name);
   let keypair: Keypair;
-
   if (fs.existsSync(walletPath)) {
-    console.log(`[Synapse] Loading identity: ${name} (from local disk)`);
-    try {
-      keypair = Keypair.fromSecretKey(Uint8Array.from(JSON.parse(fs.readFileSync(walletPath, "utf-8"))));
-    } catch (err) {
-      console.log(`[Synapse] Failed to parse ${name}.json. Generating fresh identity...`);
-      keypair = Keypair.generate();
-      fs.writeFileSync(walletPath, JSON.stringify(Array.from(keypair.secretKey)));
-    }
+    console.log(`[Synapse] Loading identity ${name} from ${walletPath}`);
+    keypair = keypairFromFile(walletPath);
   } else {
-    console.log(`[Synapse] Generating fresh identity for ${name}...`);
+    console.log(`[Synapse] Generating a new identity for ${name}`);
     keypair = Keypair.generate();
+    fs.mkdirSync(path.dirname(walletPath), { recursive: true });
     fs.writeFileSync(walletPath, JSON.stringify(Array.from(keypair.secretKey)));
-    console.log(`[Synapse] Identity saved to: ${walletPath}`);
+    console.log(`[Synapse] Wrote untracked keypair to ${walletPath}`);
   }
 
-  // 3. Ensure the wallet has "Fuel" (SOL) for on-chain handshakes
-  const connection = new Connection("https://api.devnet.solana.com", "confirmed");
+  await ensureDevnetFuel(keypair);
+  return keypair;
+}
+
+function readEnvWallet(name: string): Keypair | undefined {
+  const raw = envValueFor(name);
+  if (!raw) return undefined;
+  const trimmed = raw.trim();
+  if (trimmed.startsWith("[")) {
+    return Keypair.fromSecretKey(Uint8Array.from(JSON.parse(trimmed) as number[]));
+  }
+  return keypairFromFile(trimmed);
+}
+
+function envValueFor(name: string): string | undefined {
+  if (name === "dev-wallet-a" || name.endsWith("-a")) {
+    return process.env.SYNAPSE_WALLET_A || process.env.SYNAPSE_WALLET_A_PATH;
+  }
+  if (name === "dev-wallet-b" || name.endsWith("-b")) {
+    return process.env.SYNAPSE_WALLET_B || process.env.SYNAPSE_WALLET_B_PATH;
+  }
+  return process.env.SYNAPSE_WALLET_PATH;
+}
+
+function localWalletPath(name: string): string {
+  const dir = process.env.SYNAPSE_WALLET_DIR
+    ? path.resolve(process.env.SYNAPSE_WALLET_DIR)
+    : path.resolve(process.cwd(), ".keys");
+  return path.join(dir, `${name}.json`);
+}
+
+function keypairFromFile(walletPath: string): Keypair {
+  const secret = JSON.parse(fs.readFileSync(walletPath, "utf-8")) as number[];
+  return Keypair.fromSecretKey(Uint8Array.from(secret));
+}
+
+async function ensureDevnetFuel(keypair: Keypair): Promise<void> {
+  const connection = new Connection(DEVNET_RPC, "confirmed");
   try {
     const balance = await connection.getBalance(keypair.publicKey);
-    
-    if (balance < 0.05 * LAMPORTS_PER_SOL) {
-      console.log(`[Solana] Identity ${keypair.publicKey.toBase58().substring(0, 8)} needs fuel. Requesting airdrop...`);
-      const sig = await connection.requestAirdrop(keypair.publicKey, 1 * LAMPORTS_PER_SOL);
-      
-      // Wait for confirmation to avoid "Insufficient Funds" during immediate registration
-      const latestBlockhash = await connection.getLatestBlockhash();
-      await connection.confirmTransaction({
-        signature: sig,
-        ...latestBlockhash
-      });
-      console.log(`[Solana] Fuel delivered: +1.0 SOL [OK]`);
-    }
-  } catch (err: any) {
-    console.warn(`[Solana] Airdrop skipped: ${err.message}. If the demo fails, manually run: synapse airdrop`);
-  }
+    if (balance >= 0.05 * LAMPORTS_PER_SOL) return;
 
-  return keypair;
+    console.log(
+      `[Solana] ${keypair.publicKey.toBase58()} is low on devnet SOL. Requesting an airdrop...`
+    );
+    const signature = await connection.requestAirdrop(keypair.publicKey, 1 * LAMPORTS_PER_SOL);
+    const latestBlockhash = await connection.getLatestBlockhash();
+    await connection.confirmTransaction({
+      signature,
+      ...latestBlockhash,
+    });
+    console.log("[Solana] Airdrop confirmed.");
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : String(err);
+    console.warn(
+      `[Solana] Devnet airdrop skipped: ${message}. Fund this keypair manually if the demo needs SOL.`
+    );
+  }
 }
