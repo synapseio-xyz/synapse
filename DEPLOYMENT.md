@@ -10,44 +10,92 @@ eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG
 
 `declare_id!` in `program/programs/synapse/src/lib.rs` and `[programs.localnet]` / `[programs.devnet]` in `program/Anchor.toml` must stay on that address. `anchor keys sync` rewrites it from `target/deploy/synapse-keypair.json`. Do not run that against a freshly generated keypair.
 
-Checked on devnet (2026-12-08):
+## Upgrade authority
+
+Checked on devnet on 2026-12-10 with `solana program show eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG --url devnet`:
 
 | | |
 | --- | --- |
-| Loader | BPF upgradeable (`BPFLoaderUpgradeab1e11111111111111111111111111`) |
+| Loader | BPF upgradeable (`BPFLoaderUpgradeab1e11111111111111111111111`) |
 | Program data | `2RTgsjpVCydg6Xb7kUS3AzndEpdwsQu5YWJBjeABHr9h` |
 | Upgrade authority | `29KB4eUpA8VZ3qYbFya4Aem77vHP3UkpNCRZWXD7Cufi` |
 | Last deployed slot | 461607922 |
+| Program data length | 253,520 bytes |
 
-The upgrade authority keypair is **not** in this repo. Whoever holds `29KB4eUpA8VZ3qYbFya4Aem77vHP3UkpNCRZWXD7Cufi` is the only signer that can upgrade the devnet program. Keep that key offline, separate from demo wallets, and do not commit it.
+`29KB4eUpA8VZ3qYbFya4Aem77vHP3UkpNCRZWXD7Cufi` is an ordinary system-owned wallet (`solana account` shows owner `11111111111111111111111111111111`, no data), not a multisig or a program-derived address. A single private key can replace the program at any time. Its keypair is **not** in this repo. Keep it offline, separate from demo wallets, and never commit it.
 
-Phase 1 changes the `create_session` argument list (a nonce and a TTL instead of a client timestamp), adds `realloc` accounts, and changes how large agent and session accounts are. The binary currently on devnet does not include those changes. An upgrade signed by the authority above is required before the updated SDK can open sessions against devnet. Until then, use localnet.
+To re-check before any upgrade:
 
 ```bash
-# Only the upgrade authority should run this, and only when a devnet upgrade is intended.
-cd program
-anchor build
-anchor deploy --provider.cluster devnet --provider.wallet /path/to/upgrade-authority.json
+solana program show eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG --url devnet
+solana account 29KB4eUpA8VZ3qYbFya4Aem77vHP3UkpNCRZWXD7Cufi --url devnet
 ```
 
-`[provider].cluster` is `Localnet`, so a bare `anchor deploy` or `anchor test` does not target devnet.
+Nothing in this repository changes the authority, and CI never deploys.
+
+### Upgrading devnet
+
+The devnet binary is the original 0.1.0 program (see [docs/IDL_CHANGELOG.md](docs/IDL_CHANGELOG.md)). The 0.2.0 SDK in this repo needs the 0.2.0 program: `create_session` takes a nonce and a TTL, `configure_agent` and `respond_session` reallocate, and `close_session` / `expire_session` take the responder. Until the program is upgraded, use localnet.
+
+Only the holder of the upgrade authority should do this, and only on purpose:
+
+```bash
+cd program
+anchor build
+npm run check-idl                      # the binary matches the committed IDL
+ls -l target/deploy/synapse.so         # 0.2.0 is about 258,000 bytes
+
+# Confirm you hold the authority.
+solana address -k /path/to/upgrade-authority.json   # must print 29KB4eUp...Cufi
+
+# The new binary is larger than the 253,520-byte program data account.
+# `solana program deploy` auto-extends it, or extend explicitly with headroom:
+solana program extend eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG 20000 \
+  --url devnet --keypair /path/to/upgrade-authority.json
+
+solana program deploy target/deploy/synapse.so \
+  --program-id eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG \
+  --upgrade-authority /path/to/upgrade-authority.json \
+  --keypair /path/to/upgrade-authority.json \
+  --url devnet
+
+solana program show eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG --url devnet   # new slot, same authority
+```
+
+`anchor upgrade target/deploy/synapse.so --program-id eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG --provider.cluster devnet --provider.wallet /path/to/upgrade-authority.json` does the same deploy step. The deploy writes a temporary buffer (rent for about 258 KB, roughly 0.67 devnet SOL, returned when the upgrade lands); `solana program close --buffers` recovers a buffer left by a failed attempt. If you also publish the IDL on chain, run `anchor idl upgrade` with the same authority.
+
+Account effects of the upgrade:
+
+- Agent registries keep their layout and work unchanged.
+- The 0.2.0 `Session` has one more field at the end. Old devnet sessions are fixed 4008-byte slabs, so they still deserialize (the new field reads as the default key). On 2026-12-10 devnet held 46 of them, all past `expires_at`; anyone can `expire_session` them and the full rent goes back to each initiator.
+- 11 older 508-byte session accounts predate even the 0.1.0 layout and cannot be decoded by 0.1.0 or 0.2.0. Their rent (about 0.05 devnet SOL in total) stays locked.
+
+### Mainnet recommendation
+
+There is no mainnet deployment. Before there is one:
+
+1. Make the upgrade authority a multisig, for example a [Squads](https://squads.so) v4 vault with at least 2-of-3 signers on separate devices. Deploy the program with your own key, then hand the authority to the vault: `solana program set-upgrade-authority <PROGRAM_ID> --new-upgrade-authority <SQUADS_VAULT> --skip-new-upgrade-authority-signer-check`. Check the vault address twice; a wrong address cannot be undone.
+2. Use verifiable builds (`solana-verify build`, or `anchor build --verifiable`) and publish the hash, so users can check that the deployed binary matches a tagged commit.
+3. Use a mainnet program id that is separate from devnet, and keep its authority separate from the devnet one.
+4. Once the interface is stable and audited by a third party, consider making the program immutable with `solana program set-upgrade-authority <PROGRAM_ID> --final`. That is irreversible: no more bug fixes at that address, only a new program id and a migration.
 
 ## IDL sync
 
-The TypeScript client vendors the IDL. After every program change:
+The IDL is frozen in `program/idl/` (canonical) and vendored byte-for-byte in `sdk/src/`. After every program change:
 
 ```bash
 cd program
 anchor build
-npm run sync-idl
+npm run sync-idl    # target/ -> program/idl/ and sdk/src/
+npm run check-idl   # fails on any drift
 ```
 
 That copies:
 
-- `program/target/idl/synapse.json` → `sdk/src/idl.json`
-- `program/target/types/synapse.ts` → `sdk/src/synapse.ts`
+- `program/target/idl/synapse.json` → `program/idl/synapse.json` and `sdk/src/idl.json`
+- `program/target/types/synapse.ts` → `program/idl/synapse.ts` and `sdk/src/synapse.ts`
 
-Commit those two files in the same change as the Rust. CI rebuilds and fails if they drift. Do not hand-edit them.
+Commit them in the same change as the Rust, bump the crate version when the interface changes, and add an entry to [docs/IDL_CHANGELOG.md](docs/IDL_CHANGELOG.md). CI rebuilds the program and fails if the generated IDL or types differ from `program/idl/`, if the SDK copies differ, or if the changelog has no entry for the current version. Do not hand-edit these files.
 
 ## Keys
 
@@ -84,10 +132,11 @@ anchor test
 
 ## What this build does not do
 
-- **Devnet only.** The SDK rejects any network other than devnet. There is no mainnet deployment.
-- **STUN only.** WebRTC uses `stun:stun.l.google.com:19302`. There is no TURN server, so peers behind symmetric NAT often cannot connect.
+- **No mainnet.** The SDK connects to devnet by default, to localnet with `network: "localnet"`, or to a custom RPC with `rpc` / `SYNAPSE_RPC_URL`. It rejects mainnet. There is no mainnet deployment.
+- **No TURN by default.** WebRTC uses `stun:stun.l.google.com:19302` unless `iceServers`, `SYNAPSE_ICE_SERVERS`, or `SYNAPSE_TURN_URL` with `SYNAPSE_TURN_USERNAME` and `SYNAPSE_TURN_CREDENTIAL` configure a relay. Without TURN, peers behind symmetric NAT often cannot connect.
 - **Session payload.** Each encrypted offer and each encrypted answer is capped at 800 bytes. A real Chrome data-channel offer (host candidate plus a STUN srflx candidate) sealed to 549 bytes after deflate and nacl.box; the answer sealed to 498. The cap stays at 800.
 - **Session lifetime.** `created_at` and `expires_at` come from the cluster clock. TTL is 1 to 300 seconds, chosen by the client and capped by the program.
+- **Session rent.** The initiator pays rent for the offer and the responder for the answer. `close_session` (initiator) or `expire_session` (anyone, after `expires_at`) returns each share to whoever paid it.
 - **Accept list.** At most 16 pubkeys, replaced in one `configure_agent` instruction. Capabilities are at most 8 strings of 32 bytes. A 100-pubkey list cannot fit in a Solana transaction.
 - **Simulated trades.** The demo negotiates an OTC ticket with an LLM and records it in the UI. It does not swap tokens.
 - **Node WebRTC** needs the optional `wrtc` package. The CLI does not.

@@ -1,3 +1,4 @@
+import nacl from "tweetnacl";
 import { PublicKey, SystemProgram } from "@solana/web3.js";
 import { Program, Idl, BN } from "@coral-xyz/anchor";
 import idl from "./idl.json";
@@ -13,6 +14,12 @@ export interface SessionRecord {
   status: "pending" | "active" | "closed";
   createdAt: number;
   expiresAt: number;
+  /**
+   * Agent registry whose firewall admitted the session. Set by the on-chain
+   * adapter. A wallet that owns several aliases should only answer sessions
+   * addressed to the alias it is serving.
+   */
+  responderRegistry?: PublicKey;
 }
 
 export interface SignalingAdapter {
@@ -22,6 +29,8 @@ export interface SignalingAdapter {
   getSession(sessionPDA: PublicKey): Promise<SessionRecord | undefined>;
   listSessions(responder: PublicKey): Promise<SessionRecord[]>;
   closeSession(sessionPDA: PublicKey): Promise<string>;
+  /** Permissionless cleanup after `expiresAt`. Rent goes back to the payers. */
+  expireSession?(sessionPDA: PublicKey): Promise<string>;
   onNewSession?(responder: PublicKey, callback: (session: SessionRecord) => void): void;
 }
 
@@ -120,11 +129,11 @@ export class SolanaSignalingAdapter implements SignalingAdapter {
     encryptedOffer: Uint8Array,
     responderAlias: string
   ): Promise<{ record: SessionRecord; signature: string }> {
-    // Nonce only makes the session PDA unique. The program stamps time from Clock.
-    const nonce = BigInt(Date.now());
-    const nonceBn = new BN(nonce.toString());
-    const nonceBuffer = Buffer.alloc(8);
-    nonceBuffer.writeBigUint64LE(nonce);
+    // Nonce only makes the session PDA unique. The program stamps time from
+    // Clock. A random u64 avoids collisions when one initiator opens two
+    // sessions to the same responder in the same millisecond.
+    const nonceBuffer = Buffer.from(nacl.randomBytes(8));
+    const nonceBn = new BN(nonceBuffer, "le");
 
     const [sessionPDA] = PublicKey.findProgramAddressSync(
       [
@@ -177,11 +186,30 @@ export class SolanaSignalingAdapter implements SignalingAdapter {
   }
 
   async closeSession(sessionPDA: PublicKey): Promise<string> {
+    // The responder gets back the rent it paid for the answer, so the
+    // instruction needs its address.
+    const record = await this.getSession(sessionPDA);
+    if (!record) throw new Error(`[Signaling] Session not found: ${sessionPDA.toBase58()}`);
     const signature = await (this.program.methods as any)
       .closeSession()
       .accounts({
         session: sessionPDA,
         initiator: this.program.provider.publicKey,
+        responder: record.responder,
+      })
+      .rpc();
+    return signature;
+  }
+
+  async expireSession(sessionPDA: PublicKey): Promise<string> {
+    const record = await this.getSession(sessionPDA);
+    if (!record) throw new Error(`[Signaling] Session not found: ${sessionPDA.toBase58()}`);
+    const signature = await (this.program.methods as any)
+      .expireSession()
+      .accounts({
+        session: sessionPDA,
+        initiator: record.initiator,
+        responder: record.responder,
       })
       .rpc();
     return signature;
@@ -279,6 +307,7 @@ export class SolanaSignalingAdapter implements SignalingAdapter {
       // Chain timestamps are unix seconds. SessionRecord uses milliseconds.
       createdAt: chainUnixSecondsToMs(account.createdAt.toNumber()),
       expiresAt: chainUnixSecondsToMs(account.expiresAt.toNumber()),
+      responderRegistry: account.responderRegistry,
     };
   }
 }

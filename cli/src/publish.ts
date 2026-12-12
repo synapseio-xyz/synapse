@@ -76,7 +76,8 @@ export async function publish(options: {
 
 async function getAlias(program: Program<any>, owner: PublicKey): Promise<string> {
   const accounts = await (program.account as any).agentRegistry.all([
-    { memcmp: { offset: 8 + 4 + 32, bytes: owner.toBase58() } }
+    // AgentRegistry.owner sits right after the 8-byte discriminator.
+    { memcmp: { offset: 8, bytes: owner.toBase58() } }
   ]);
   if (accounts.length === 0) throw new Error("This profile is not registered on-chain yet.");
   return accounts[0].account.alias;

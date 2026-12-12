@@ -1,0 +1,559 @@
+{
+  "address": "eCv677gAYX6ptLtJrPv9Rj8C4eGA4c9ecswRT5QJbeG",
+  "metadata": {
+    "name": "synapse",
+    "version": "0.2.0",
+    "spec": "0.1.0",
+    "description": "Synapse agent registry and encrypted WebRTC session signaling"
+  },
+  "instructions": [
+    {
+      "name": "close_session",
+      "discriminator": [
+        68,
+        114,
+        178,
+        140,
+        222,
+        38,
+        248,
+        211
+      ],
+      "accounts": [
+        {
+          "name": "session",
+          "writable": true
+        },
+        {
+          "name": "initiator",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "session"
+          ]
+        },
+        {
+          "name": "responder",
+          "docs": [
+            "`session.responder`; not a signer."
+          ],
+          "writable": true,
+          "relations": [
+            "session"
+          ]
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "configure_agent",
+      "discriminator": [
+        185,
+        111,
+        49,
+        42,
+        77,
+        47,
+        113,
+        107
+      ],
+      "accounts": [
+        {
+          "name": "agent_registry",
+          "writable": true
+        },
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "agent_registry"
+          ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "accept_list",
+          "type": {
+            "vec": "pubkey"
+          }
+        },
+        {
+          "name": "is_open",
+          "type": "bool"
+        },
+        {
+          "name": "category",
+          "type": {
+            "option": "string"
+          }
+        },
+        {
+          "name": "capabilities",
+          "type": {
+            "option": {
+              "vec": "string"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "create_session",
+      "discriminator": [
+        242,
+        193,
+        143,
+        179,
+        150,
+        25,
+        122,
+        227
+      ],
+      "accounts": [
+        {
+          "name": "session",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  115,
+                  101,
+                  115,
+                  115,
+                  105,
+                  111,
+                  110
+                ]
+              },
+              {
+                "kind": "account",
+                "path": "initiator"
+              },
+              {
+                "kind": "account",
+                "path": "responder"
+              },
+              {
+                "kind": "arg",
+                "path": "nonce"
+              }
+            ]
+          }
+        },
+        {
+          "name": "initiator",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "responder",
+          "docs": [
+            "that wallet signs `respond_session`."
+          ]
+        },
+        {
+          "name": "responder_registry",
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  103,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "responder_alias"
+              }
+            ]
+          }
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "nonce",
+          "type": "u64"
+        },
+        {
+          "name": "ttl_seconds",
+          "type": "u32"
+        },
+        {
+          "name": "encrypted_offer",
+          "type": "bytes"
+        },
+        {
+          "name": "responder_alias",
+          "type": "string"
+        }
+      ]
+    },
+    {
+      "name": "expire_session",
+      "discriminator": [
+        102,
+        173,
+        129,
+        188,
+        181,
+        251,
+        173,
+        72
+      ],
+      "accounts": [
+        {
+          "name": "session",
+          "writable": true
+        },
+        {
+          "name": "initiator",
+          "writable": true
+        },
+        {
+          "name": "responder",
+          "docs": [
+            "`session.responder`."
+          ],
+          "writable": true
+        }
+      ],
+      "args": []
+    },
+    {
+      "name": "register_agent",
+      "discriminator": [
+        135,
+        157,
+        66,
+        195,
+        2,
+        113,
+        175,
+        30
+      ],
+      "accounts": [
+        {
+          "name": "agent_registry",
+          "writable": true,
+          "pda": {
+            "seeds": [
+              {
+                "kind": "const",
+                "value": [
+                  97,
+                  103,
+                  101,
+                  110,
+                  116
+                ]
+              },
+              {
+                "kind": "arg",
+                "path": "alias"
+              }
+            ]
+          }
+        },
+        {
+          "name": "owner",
+          "writable": true,
+          "signer": true
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "alias",
+          "type": "string"
+        },
+        {
+          "name": "category",
+          "type": "string"
+        },
+        {
+          "name": "capabilities",
+          "type": {
+            "vec": "string"
+          }
+        }
+      ]
+    },
+    {
+      "name": "respond_session",
+      "discriminator": [
+        106,
+        201,
+        22,
+        84,
+        149,
+        147,
+        182,
+        128
+      ],
+      "accounts": [
+        {
+          "name": "session",
+          "writable": true
+        },
+        {
+          "name": "responder",
+          "writable": true,
+          "signer": true,
+          "relations": [
+            "session"
+          ]
+        },
+        {
+          "name": "system_program",
+          "address": "11111111111111111111111111111111"
+        }
+      ],
+      "args": [
+        {
+          "name": "encrypted_answer",
+          "type": "bytes"
+        }
+      ]
+    }
+  ],
+  "accounts": [
+    {
+      "name": "AgentRegistry",
+      "discriminator": [
+        6,
+        34,
+        128,
+        124,
+        33,
+        136,
+        199,
+        171
+      ]
+    },
+    {
+      "name": "Session",
+      "discriminator": [
+        243,
+        81,
+        72,
+        115,
+        214,
+        188,
+        72,
+        144
+      ]
+    }
+  ],
+  "errors": [
+    {
+      "code": 6000,
+      "name": "AliasTooLong",
+      "msg": "Alias is too long. Maximum 32 bytes."
+    },
+    {
+      "code": 6001,
+      "name": "CategoryTooLong",
+      "msg": "Category is too long. Maximum 32 bytes."
+    },
+    {
+      "code": 6002,
+      "name": "InvalidSessionStatus",
+      "msg": "Session is not in pending status."
+    },
+    {
+      "code": 6003,
+      "name": "SessionExpired",
+      "msg": "Session has expired."
+    },
+    {
+      "code": 6004,
+      "name": "SessionNotExpired",
+      "msg": "Session has not expired yet."
+    },
+    {
+      "code": 6005,
+      "name": "UnauthorizedInitiator",
+      "msg": "Initiator is not authorized to connect to this agent."
+    },
+    {
+      "code": 6006,
+      "name": "ResponderMismatch",
+      "msg": "Responder account does not own the responder agent registry."
+    },
+    {
+      "code": 6007,
+      "name": "InvalidSessionTtl",
+      "msg": "Session TTL must be between 1 and 300 seconds."
+    },
+    {
+      "code": 6008,
+      "name": "PayloadTooLarge",
+      "msg": "Encrypted payload is too large to store in one session account."
+    },
+    {
+      "code": 6009,
+      "name": "TooManyCapabilities",
+      "msg": "Too many capabilities."
+    },
+    {
+      "code": 6010,
+      "name": "CapabilityTooLong",
+      "msg": "A capability string is too long. Maximum 32 bytes."
+    },
+    {
+      "code": 6011,
+      "name": "AcceptListTooLong",
+      "msg": "Accept list is too long to fit in one transaction."
+    },
+    {
+      "code": 6012,
+      "name": "AliasEmpty",
+      "msg": "Alias must not be empty."
+    },
+    {
+      "code": 6013,
+      "name": "PayloadEmpty",
+      "msg": "Encrypted payload must not be empty."
+    },
+    {
+      "code": 6014,
+      "name": "LamportMath",
+      "msg": "Lamport arithmetic overflowed."
+    }
+  ],
+  "types": [
+    {
+      "name": "AgentRegistry",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "owner",
+            "type": "pubkey"
+          },
+          {
+            "name": "alias",
+            "type": "string"
+          },
+          {
+            "name": "category",
+            "type": "string"
+          },
+          {
+            "name": "capabilities",
+            "type": {
+              "vec": "string"
+            }
+          },
+          {
+            "name": "accept_list",
+            "type": {
+              "vec": "pubkey"
+            }
+          },
+          {
+            "name": "is_open",
+            "type": "bool"
+          },
+          {
+            "name": "registered_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Session",
+      "type": {
+        "kind": "struct",
+        "fields": [
+          {
+            "name": "initiator",
+            "type": "pubkey"
+          },
+          {
+            "name": "responder",
+            "type": "pubkey"
+          },
+          {
+            "name": "encrypted_offer",
+            "type": "bytes"
+          },
+          {
+            "name": "encrypted_answer",
+            "type": {
+              "option": "bytes"
+            }
+          },
+          {
+            "name": "status",
+            "type": {
+              "defined": {
+                "name": "SessionStatus"
+              }
+            }
+          },
+          {
+            "name": "created_at",
+            "type": "i64"
+          },
+          {
+            "name": "expires_at",
+            "type": "i64"
+          },
+          {
+            "name": "bump",
+            "type": "u8"
+          },
+          {
+            "name": "responder_registry",
+            "docs": [
+              "Agent registry whose firewall admitted this session. Appended last so",
+              "the `initiator` and `responder` memcmp offsets (8 and 40) do not move."
+            ],
+            "type": "pubkey"
+          }
+        ]
+      }
+    },
+    {
+      "name": "SessionStatus",
+      "type": {
+        "kind": "enum",
+        "variants": [
+          {
+            "name": "Pending"
+          },
+          {
+            "name": "Active"
+          },
+          {
+            "name": "Closed"
+          }
+        ]
+      }
+    }
+  ]
+}
